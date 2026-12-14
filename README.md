@@ -10,8 +10,8 @@ Bar-Ilan University | Red Hat | Nebius
 | Name | GitHub |
 |------|--------|
 | Noam Gan | @NoamGan123 |
-| Team Member 2 | @YaelAvr |
-| Team Member 3 | TBD |
+| Yael Avrahami | @YaelAvr |
+| Eden | TBD |
 
 ## 📖 About the Project
 
