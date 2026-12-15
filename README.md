@@ -59,6 +59,16 @@ normal business operations.
 | GitHub | Version control and collaboration |
 | Nebius Token Factory | Optional AI integration |
 
+## 🗄️ Database Design
+
+![SQLite schema linking customers, cart items, menu items, orders and order lines](docs/database-erd.svg)
+
+[Explore the five tables, keys and checkout rules](docs/database.md)
+
+SQLite loads three fictional profiles from [data/customers.json](data/customers.json).
+The demo uses Dana (`C001`). Each new order records its own delivery address.
+Changing the profile later leaves past deliveries unchanged.
+
 ## 📋 Project Roadmap
 
 - [x] Create GitHub repository
@@ -100,8 +110,22 @@ in a controlled local environment.
 Initial lab setup instructions are available
 in the challenge guide and original instructions below.
 
-Project-specific instructions will be added
-during development.
+### Local ordering demo
+
+Run these commands from the repository root with Python 3.10 or newer.
+
+```bash
+python3 main.py --demo
+python3 main.py
+python3 -m unittest -v
+```
+
+The first command runs Dana's two-pizza example in memory. The second opens
+a local cart saved in `pizzeria.db`. The first run upgrades an existing demo database
+and keeps its carts and order history. Try `pizza 2`, then `pizza 1`, then
+`checkout`. The number after an item sets its quantity. The discount applies once per
+order to the second family pizza. Use `exit` to close the demo.
+The last command runs the order tests with temporary databases.
 
 ## 🎥 Demo
 

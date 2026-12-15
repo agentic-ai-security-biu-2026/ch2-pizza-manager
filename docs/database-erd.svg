@@ -1,0 +1,242 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1164" viewBox="0 0 1600 1164" role="img" aria-labelledby="title desc">
+  <title id="title">Pizza Manager | SQLite entity–relationship diagram</title>
+  <desc id="desc">Each cart line references a customer and a menu item. Each order belongs to one customer. Each order line belongs to one order. SQLite enforces these four foreign keys. The checkout function copies the chosen delivery address into orders and stores the product code and price in order_items. An order line can match zero or one current menu item.</desc>
+  <style>
+    text {font-family: "Segoe UI", Arial, "Liberation Sans", sans-serif;fill: #132f39}
+    .mono {font-family: Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace}
+    .type, .key {font-family: Arial, "Liberation Sans", sans-serif}
+  </style>
+  <rect x="0" y="0" width="1600" height="1164" rx="0" fill="#faf9f5" />
+  <g transform="translate(48 39) ">
+  <rect x="0" y="0" width="83" height="83" rx="23" fill="#cd442d" />
+  <g transform="translate(12 10) rotate(-10 29 30)">
+  <path d="M4 17Q28 -1 55 17L30 57Z" fill="none" stroke="#ffffff" stroke-width="3.9" stroke-linejoin="round" stroke-linecap="round" />
+  <path d="M9 24Q28 11 50 24" fill="none" stroke="#ffffff" stroke-width="3.9" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="24" cy="28" r="3.5" fill="#ffffff" stroke="none" stroke-width="0"/>
+  <circle cx="37" cy="30" r="3.5" fill="#ffffff" stroke="none" stroke-width="0"/>
+  <circle cx="29" cy="40" r="3.5" fill="#ffffff" stroke="none" stroke-width="0"/>
+  </g>
+  </g>
+  <text x="154" y="62" font-size="19" font-weight="700" text-anchor="start" class="key" style="fill:#cd442d" letter-spacing="2.6">PIZZA MANAGER    /    SQLITE</text>
+  <text x="151" y="115" font-size="47" font-weight="700" text-anchor="start" class="" style="fill:#132f39" >Database schema</text>
+  <path d="M876 85H940" fill="none" stroke="#087865" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="959" y="92" font-size="21" font-weight="600" text-anchor="start" class="" style="fill:#132f39" >Enforced by SQLite</text>
+  <path d="M1207 85H1271" fill="none" stroke="#65738a" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="1 9"/>
+  <text x="1290" y="92" font-size="21" font-weight="600" text-anchor="start" class="" style="fill:#132f39" >Copied code (no FK)</text>
+  <g id="table-menu">
+  <rect x="48" y="168" width="396" height="250" rx="17" fill="#e8ebe7" />
+  <rect x="48" y="163" width="396" height="250" rx="17" fill="#ffffff" />
+  <path d="M48 233v-53q0 -17 17 -17h362q17 0 17 17v53Z" fill="#132f39"/>
+  <g transform="translate(71 181) ">
+  <path d="M3 3Q3 1 6 1H26V25H7Q3 25 3 29V4 M3 29Q3 33 7 33H27 M23 26V32 M9 9H20 M9 15H16" fill="none" stroke="#8de0c8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+  </g>
+  <text x="120" y="207" font-size="29" font-weight="700" text-anchor="start" class="mono" style="fill:#ffffff" >menu</text>
+  <rect x="65" y="248" width="42" height="30" rx="6" fill="#e8eef1" />
+  <text x="86" y="269.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#132f39" >PK</text>
+  <text x="126" y="270.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >code</text>
+  <text x="426" y="269.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M49 293H443" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="126" y="330.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >name</text>
+  <text x="426" y="329.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M49 353H443" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="126" y="390.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >price_agorot</text>
+  <text x="426" y="389.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >INTEGER</text>
+  <rect x="48" y="163" width="396" height="250" rx="17" fill="none" stroke="#d5dedd" stroke-width="1.8"/>
+  </g>
+  <g id="table-cart_items">
+  <rect x="602" y="168" width="396" height="250" rx="17" fill="#e8ebe7" />
+  <rect x="602" y="163" width="396" height="250" rx="17" fill="#ffffff" />
+  <path d="M602 233v-53q0 -17 17 -17h362q17 0 17 17v53Z" fill="#132f39"/>
+  <g transform="translate(625 181) ">
+  <path d="M0 3H5L10 23H28L33 9H7 M14 15H26" fill="none" stroke="#8de0c8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="13" cy="30" r="2.8" fill="#8de0c8" stroke="none" stroke-width="0"/>
+  <circle cx="26" cy="30" r="2.8" fill="#8de0c8" stroke="none" stroke-width="0"/>
+  </g>
+  <text x="674" y="207" font-size="29" font-weight="700" text-anchor="start" class="mono" style="fill:#ffffff" >cart_items</text>
+  <rect x="619" y="248" width="42" height="30" rx="6" fill="#e8eef1" />
+  <text x="640" y="269.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#132f39" >PK</text>
+  <rect x="667" y="248" width="42" height="30" rx="6" fill="#def3ec" />
+  <text x="688" y="269.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#087865" >FK</text>
+  <text x="724" y="270.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >customer_id</text>
+  <text x="980" y="269.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M603 293H997" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <rect x="619" y="308" width="42" height="30" rx="6" fill="#e8eef1" />
+  <text x="640" y="329.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#132f39" >PK</text>
+  <rect x="667" y="308" width="42" height="30" rx="6" fill="#def3ec" />
+  <text x="688" y="329.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#087865" >FK</text>
+  <text x="724" y="330.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >code</text>
+  <text x="980" y="329.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M603 353H997" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="724" y="390.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >quantity</text>
+  <text x="980" y="389.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >INTEGER</text>
+  <rect x="602" y="163" width="396" height="250" rx="17" fill="none" stroke="#d5dedd" stroke-width="1.8"/>
+  </g>
+  <g id="table-customers">
+  <rect x="1156" y="168" width="396" height="370" rx="17" fill="#e8ebe7" />
+  <rect x="1156" y="163" width="396" height="370" rx="17" fill="#ffffff" />
+  <path d="M1156 233v-53q0 -17 17 -17h362q17 0 17 17v53Z" fill="#132f39"/>
+  <g transform="translate(1179 181) ">
+  <path d="M1 30V27Q1 19 11 19H14Q23 19 23 27V30 M23 3Q33 9 23 15 M27 19Q33 21 33 27V30" fill="none" stroke="#8de0c8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="12" cy="8" r="6.5" fill="none" stroke="#8de0c8" stroke-width="2.6"/>
+  </g>
+  <text x="1228" y="207" font-size="29" font-weight="700" text-anchor="start" class="mono" style="fill:#ffffff" >customers</text>
+  <rect x="1173" y="248" width="42" height="30" rx="6" fill="#e8eef1" />
+  <text x="1194" y="269.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#132f39" >PK</text>
+  <text x="1234" y="270.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >customer_id</text>
+  <text x="1534" y="269.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M1157 293H1551" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="1234" y="330.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >full_name</text>
+  <text x="1534" y="329.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M1157 353H1551" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="1234" y="390.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >phone</text>
+  <text x="1534" y="389.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M1157 413H1551" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="1234" y="450.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >email</text>
+  <text x="1534" y="449.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M1157 473H1551" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="1234" y="510.5" font-size="22.6" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >default_address</text>
+  <text x="1534" y="509.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <rect x="1156" y="163" width="396" height="370" rx="17" fill="none" stroke="#d5dedd" stroke-width="1.8"/>
+  </g>
+  <g id="table-order_items">
+  <rect x="48" y="674" width="554" height="370" rx="17" fill="#e8ebe7" />
+  <rect x="48" y="669" width="554" height="370" rx="17" fill="#ffffff" />
+  <path d="M48 739v-53q0 -17 17 -17h520q17 0 17 17v53Z" fill="#132f39"/>
+  <g transform="translate(71 687) ">
+  <path d="M4 32V2H29V32L23 28L17 32L11 28Z M10 10H23 M10 16H19 M10 22H22" fill="none" stroke="#8de0c8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+  </g>
+  <text x="120" y="713" font-size="29" font-weight="700" text-anchor="start" class="mono" style="fill:#ffffff" >order_items</text>
+  <rect x="65" y="754" width="42" height="30" rx="6" fill="#e8eef1" />
+  <text x="86" y="775.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#132f39" >PK</text>
+  <rect x="113" y="754" width="42" height="30" rx="6" fill="#def3ec" />
+  <text x="134" y="775.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#087865" >FK</text>
+  <text x="170" y="776.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >order_id</text>
+  <text x="584" y="775.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >INTEGER</text>
+  <path d="M49 799H601" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <rect x="65" y="814" width="42" height="30" rx="6" fill="#e8eef1" />
+  <text x="86" y="835.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#132f39" >PK</text>
+  <text x="170" y="836.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >code</text>
+  <text x="584" y="835.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M49 859H601" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="170" y="896.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >quantity</text>
+  <text x="584" y="895.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >INTEGER</text>
+  <path d="M49 919H601" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="170" y="956.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >unit_price_agorot</text>
+  <text x="584" y="955.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >INTEGER</text>
+  <path d="M49 979H601" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="170" y="1016.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >discount_agorot</text>
+  <text x="584" y="1015.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >INTEGER</text>
+  <rect x="48" y="669" width="554" height="370" rx="17" fill="none" stroke="#d5dedd" stroke-width="1.8"/>
+  </g>
+  <g id="table-orders">
+  <rect x="998" y="674" width="554" height="370" rx="17" fill="#e8ebe7" />
+  <rect x="998" y="669" width="554" height="370" rx="17" fill="#ffffff" />
+  <path d="M998 739v-53q0 -17 17 -17h520q17 0 17 17v53Z" fill="#132f39"/>
+  <g transform="translate(1021 687) ">
+  <path d="M1 8L17 1L33 8V26L17 33L1 26Z M1 8L17 16L33 8 M17 16V33 M9 4L25 12V19" fill="none" stroke="#8de0c8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+  </g>
+  <text x="1070" y="713" font-size="29" font-weight="700" text-anchor="start" class="mono" style="fill:#ffffff" >orders</text>
+  <rect x="1015" y="754" width="42" height="30" rx="6" fill="#e8eef1" />
+  <text x="1036" y="775.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#132f39" >PK</text>
+  <text x="1120" y="776.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >id</text>
+  <text x="1534" y="775.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >INTEGER</text>
+  <path d="M999 799H1551" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <rect x="1063" y="814" width="42" height="30" rx="6" fill="#def3ec" />
+  <text x="1084" y="835.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#087865" >FK</text>
+  <text x="1120" y="836.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >customer_id</text>
+  <text x="1534" y="835.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M999 859H1551" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="1120" y="896.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >total_agorot</text>
+  <text x="1534" y="895.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >INTEGER</text>
+  <path d="M999 919H1551" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="1120" y="956.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >placed_at</text>
+  <text x="1534" y="955.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <path d="M999 979H1551" fill="none" stroke="#d5dedd" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+  <text x="1120" y="1016.5" font-size="23.4" font-weight="400" text-anchor="start" class="mono" style="fill:#132f39" >delivery_address</text>
+  <text x="1534" y="1015.5" font-size="18.7" font-weight="600" text-anchor="end" class="type" style="fill:#47616a" >TEXT</text>
+  <rect x="998" y="669" width="554" height="370" rx="17" fill="none" stroke="#d5dedd" stroke-width="1.8"/>
+  </g>
+  <path d="M445 263H505Q523 263 523 281V305Q523 323 541 323H601" fill="none" stroke="#087865" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" />
+  <g transform="translate(445 263) rotate(0)">
+  <path d="M2 0H29 M12 -13V13 M24 -13V13" fill="none" stroke="#087865" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  </g>
+  <g transform="translate(601 323) rotate(180)">
+  <path d="M1 -14L23 0L1 14 M1 0H31" fill="none" stroke="#087865" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="38" cy="0" r="8" fill="#faf9f5" stroke="#087865" stroke-width="3.2"/>
+  </g>
+  <text x="463" y="237" font-size="21" font-weight="700" text-anchor="middle" class="mono" style="fill:#087865" >1</text>
+  <text x="579" y="296" font-size="20" font-weight="700" text-anchor="middle" class="mono" style="fill:#087865" >0..*</text>
+  <path d="M999 263H1154" fill="none" stroke="#087865" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" />
+  <g transform="translate(999 263) rotate(0)">
+  <path d="M1 -14L23 0L1 14 M1 0H31" fill="none" stroke="#087865" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="38" cy="0" r="8" fill="#faf9f5" stroke="#087865" stroke-width="3.2"/>
+  </g>
+  <g transform="translate(1154 263) rotate(180)">
+  <path d="M2 0H29 M12 -13V13 M24 -13V13" fill="none" stroke="#087865" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  </g>
+  <text x="1024" y="237" font-size="20" font-weight="700" text-anchor="middle" class="mono" style="fill:#087865" >0..*</text>
+  <text x="1136" y="237" font-size="21" font-weight="700" text-anchor="middle" class="mono" style="fill:#087865" >1</text>
+  <path d="M246 414V668" fill="none" stroke="#65738a" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="1 9"/>
+  <g transform="translate(246 414) rotate(90)">
+  <path d="M1 0H28 M12 -13V13" fill="none" stroke="#65738a" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="33" cy="0" r="8" fill="#faf9f5" stroke="#65738a" stroke-width="3.2"/>
+  </g>
+  <g transform="translate(246 668) rotate(-90)">
+  <path d="M1 -14L23 0L1 14 M1 0H31" fill="none" stroke="#65738a" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="38" cy="0" r="8" fill="#faf9f5" stroke="#65738a" stroke-width="3.2"/>
+  </g>
+  <text x="219" y="445" font-size="20" font-weight="700" text-anchor="end" class="mono" style="fill:#65738a" >0..1</text>
+  <text x="219" y="652" font-size="20" font-weight="700" text-anchor="end" class="mono" style="fill:#65738a" >0..*</text>
+  <text x="271" y="549" font-size="22" font-weight="600" text-anchor="start" class="" style="fill:#47616a" >Product code at checkout</text>
+  <path d="M1354 534V668" fill="none" stroke="#087865" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" />
+  <g transform="translate(1354 534) rotate(90)">
+  <path d="M2 0H29 M12 -13V13 M24 -13V13" fill="none" stroke="#087865" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  </g>
+  <g transform="translate(1354 668) rotate(-90)">
+  <path d="M1 -14L23 0L1 14 M1 0H31" fill="none" stroke="#087865" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="38" cy="0" r="8" fill="#faf9f5" stroke="#087865" stroke-width="3.2"/>
+  </g>
+  <text x="1328" y="563" font-size="21" font-weight="700" text-anchor="end" class="mono" style="fill:#087865" >1</text>
+  <text x="1328" y="652" font-size="20" font-weight="700" text-anchor="end" class="mono" style="fill:#087865" >0..*</text>
+  <text x="1378" y="607" font-size="22" font-weight="600" text-anchor="start" class="" style="fill:#087865" >Places</text>
+  <g transform="translate(0 100) ">
+  <path d="M603 669H997" fill="none" stroke="#087865" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" />
+  <g transform="translate(603 669) rotate(0)">
+  <path d="M1 -14L23 0L1 14 M1 0H31" fill="none" stroke="#087865" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="38" cy="0" r="8" fill="#faf9f5" stroke="#087865" stroke-width="3.2"/>
+  </g>
+  <g transform="translate(997 669) rotate(180)">
+  <path d="M2 0H29 M12 -13V13 M24 -13V13" fill="none" stroke="#087865" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  </g>
+  <text x="627" y="642" font-size="20" font-weight="700" text-anchor="middle" class="mono" style="fill:#087865" >0..*</text>
+  <text x="979" y="642" font-size="21" font-weight="700" text-anchor="middle" class="mono" style="fill:#087865" >1</text>
+  <text x="800" y="650" font-size="22" font-weight="600" text-anchor="middle" class="" style="fill:#087865" >Contains</text>
+  <text x="800" y="786" font-size="17" font-weight="700" text-anchor="middle" class="key" style="fill:#47616a" letter-spacing="2">CHECKOUT RULE</text>
+  <text x="800" y="829" font-size="23" font-weight="600" text-anchor="middle" class="" style="fill:#132f39" >Each completed order</text>
+  <text x="800" y="861" font-size="23" font-weight="600" text-anchor="middle" class="" style="fill:#132f39" >has at least one item.</text>
+  <path d="M48 979H1552" fill="none" stroke="#cbd7d7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+  <rect x="48" y="1006" width="42" height="30" rx="6" fill="#e8eef1" />
+  <text x="69" y="1027.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#132f39" >PK</text>
+  <text x="105" y="1028" font-size="21" font-weight="600" text-anchor="start" class="" style="fill:#132f39" >Primary key</text>
+  <rect x="306" y="1006" width="42" height="30" rx="6" fill="#def3ec" />
+  <text x="327" y="1027.6" font-size="18" font-weight="700" text-anchor="middle" class="key" style="fill:#087865" >FK</text>
+  <text x="363" y="1028" font-size="21" font-weight="600" text-anchor="start" class="" style="fill:#132f39" >Foreign key</text>
+  <path d="M570 1021h59" fill="none" stroke="#132f39" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+  <g transform="translate(571 1021) rotate(0)">
+  <path d="M2 0H29 M12 -13V13 M24 -13V13" fill="none" stroke="#132f39" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  </g>
+  <text x="648" y="1028" font-size="21" font-weight="600" text-anchor="start" class="" style="fill:#132f39" >Exactly one</text>
+  <path d="M871 1021h59" fill="none" stroke="#132f39" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+  <g transform="translate(872 1021) rotate(0)">
+  <path d="M1 0H28 M12 -13V13" fill="none" stroke="#132f39" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="33" cy="0" r="8" fill="#faf9f5" stroke="#132f39" stroke-width="3.2"/>
+  </g>
+  <text x="949" y="1028" font-size="21" font-weight="600" text-anchor="start" class="" style="fill:#132f39" >Zero or one</text>
+  <path d="M1198 1021h59" fill="none" stroke="#132f39" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+  <g transform="translate(1199 1021) rotate(0)">
+  <path d="M1 -14L23 0L1 14 M1 0H31" fill="none" stroke="#132f39" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" />
+  <circle cx="38" cy="0" r="8" fill="#faf9f5" stroke="#132f39" stroke-width="3.2"/>
+  </g>
+  <text x="1276" y="1028" font-size="21" font-weight="600" text-anchor="start" class="" style="fill:#132f39" >Zero or more</text>
+  </g>
+</svg>

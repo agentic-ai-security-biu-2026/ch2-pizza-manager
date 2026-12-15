@@ -1,0 +1,23 @@
+[
+  {
+    "customer_id": "C001",
+    "full_name": "Dana Cohen",
+    "phone": "050-0000001",
+    "email": "dana@example.com",
+    "default_address": "10 Pizza Street"
+  },
+  {
+    "customer_id": "C002",
+    "full_name": "Noa Levi",
+    "phone": "050-0000002",
+    "email": "noa@example.com",
+    "default_address": "20 Pasta Street"
+  },
+  {
+    "customer_id": "C003",
+    "full_name": "Maya Green",
+    "phone": "050-0000003",
+    "email": "maya@example.com",
+    "default_address": "30 Cheese Street"
+  }
+]
