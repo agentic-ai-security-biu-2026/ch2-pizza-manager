@@ -107,8 +107,27 @@ in a controlled local environment.
 
 ## 🚀 How to Run
 
-Initial lab setup instructions are available
-in the challenge guide and original instructions below.
+### Team setup
+
+Clone `NoamGan123/pizza-manager` once, or run `git pull --ff-only` on a clean
+`main` branch. Run the commands below from the `pizza-manager` directory.
+
+The [organizers' lab](lab/README.md) is included as regular files under `lab/`
+with its [Apache 2.0 license](lab/LICENSE). No second clone or submodule is
+needed. The root `compose.yaml` uses `./lab/openshell/gateway.toml` and
+`./lab/mcp-gateway-stub`. An older sibling checkout of `../lab` can stay in place.
+
+The lab uses Docker Desktop with WSL integration on Windows. With Docker
+running, check the setup without starting any containers.
+
+```bash
+docker version
+docker compose version
+docker compose config --quiet
+```
+
+This checks configuration only. The ordering demo runs independently of
+Docker. Keep local `.env` files and `pizzeria.db` out of Git.
 
 ### Local ordering demo
 
