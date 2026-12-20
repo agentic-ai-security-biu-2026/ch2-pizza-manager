@@ -1,10 +1,28 @@
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
 
 from pitzi_chat import PitziChat
+from pitzi_prompt import GREETING, SYSTEM_PROMPT
 
 
 class PitziChatTests(unittest.TestCase):
+    def test_prompt_preview_exits_without_starting_chat(self):
+        script = Path(__file__).with_name("pitzi_chat.py")
+        preview = subprocess.run([sys.executable, "-X", "utf8", str(script), "--show-prompt"],
+                                 input="", capture_output=True, encoding="utf-8", check=True)
+        self.assertEqual(preview.stdout.strip(), SYSTEM_PROMPT)
+        self.assertIn(GREETING, SYSTEM_PROMPT)
+
+    def test_greeting_and_price_question_do_not_change_cart(self):
+        tool = Mock()
+        chat = PitziChat(call_tool=tool)
+        self.assertEqual(chat.reply("Ciao"), GREETING)
+        self.assertIn("unchanged", chat.reply("How much for two family pizzas?"))
+        tool.assert_not_called()
+
     def test_first_conversation_changes_quantity(self):
         chat = PitziChat()
         self.assertIn("₪90.00", chat.reply("Two family pizzas, please!"))

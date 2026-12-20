@@ -1,7 +1,9 @@
-"""Pitzi lesson 1. Run python3 pitzi_chat.py --trace to follow each turn."""
+"""Practice chat. Use --trace for tool calls or --show-prompt for the instructions."""
 
 import argparse
 import json
+
+from pitzi_prompt import GREETING, SYSTEM_PROMPT
 
 
 def choose_action(message: str, has_context: bool) -> dict | None:
@@ -38,7 +40,12 @@ class PitziChat:
 
     def reply(self, message: str) -> str:
         # 1. Choose an action. If the message is unclear, leave the cart alone.
-        if message.strip().lower() == "checkout":
+        text = message.strip().lower()
+        if text in ("hi", "hello", "ciao"):
+            return GREETING
+        if text in ("how much for two family pizzas?", "how much for one family pizza?"):
+            return "Price previews aren't available in this demo. Your cart is unchanged."
+        if text == "checkout":
             return "This practice chat cannot place orders."
         request = choose_action(message, self.has_context)
         if request is None:
@@ -68,9 +75,15 @@ class PitziChat:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Pitzi practice chat with a simulated cart")
     parser.add_argument("--trace", action="store_true", help="Show tool requests and replies")
-    chat = PitziChat(trace=parser.parse_args().trace)
+    parser.add_argument("--show-prompt", action="store_true", help="Print the system prompt and exit")
+    args = parser.parse_args()
+    if args.show_prompt:
+        print(SYSTEM_PROMPT)
+        raise SystemExit
+    chat = PitziChat(trace=args.trace)
     print("Pitzi practice mode | Scripted English phrases | No real cart or orders")
     print("Try 'Two family pizzas, please', then 'Actually, make it one'. Type 'exit' to quit.")
+    print("Pitzi >", GREETING)
     while True:
         try:
             message = input("You > ")
