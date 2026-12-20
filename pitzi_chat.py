@@ -1,0 +1,81 @@
+"""Pitzi lesson 1. Run python3 pitzi_chat.py --trace to follow each turn."""
+
+import argparse
+import json
+
+
+def choose_action(message: str, has_context: bool) -> dict | None:
+    """A few scripted phrases stand in for the future language model."""
+    text = " ".join(message.lower().replace(",", " ").split()).rstrip(".!?")
+    quantities = {
+        "one family pizza": 1,
+        "1 family pizza": 1,
+        "two family pizzas": 2,
+        "2 family pizzas": 2,
+        "two family pizzas please": 2,
+        "can i get two family pizzas": 2,
+    }
+    if has_context:
+        quantities.update({"actually make it one": 1, "actually make it just one": 1,
+                           "make it one": 1, "just one": 1})
+    if text not in quantities:
+        return None
+    return {"tool": "set_quantity", "args": {"code": "pizza", "quantity": quantities[text]}}
+
+
+def mock_tool(request: dict) -> dict:
+    """Two example replies from our team guide. No pricing rules or database."""
+    quantity = request["args"]["quantity"]
+    examples = {1: 6000, 2: 9000}
+    return {"ok": True, "code": "pizza", "quantity": quantity, "total_agorot": examples[quantity]}
+
+
+class PitziChat:
+    def __init__(self, call_tool=mock_tool, trace=False):
+        self.call_tool = call_tool
+        self.trace = trace
+        self.has_context = False
+
+    def reply(self, message: str) -> str:
+        # 1. Choose an action. If the message is unclear, leave the cart alone.
+        if message.strip().lower() == "checkout":
+            return "This practice chat cannot place orders."
+        request = choose_action(message, self.has_context)
+        if request is None:
+            self.has_context = False
+            return "Which order do you mean? Try 'one family pizza' or 'two family pizzas'."
+
+        # 2. This is the connection point for Yael's tool.
+        if self.trace:
+            print("Tool request  ", json.dumps(request))
+        result = self.call_tool(request)
+        if self.trace:
+            print("Tool response ", json.dumps(result))
+
+        # 3. Only report a change confirmed by the tool.
+        amount = result.get("total_agorot")
+        quantity = request["args"]["quantity"]
+        if (result.get("ok") is not True or result.get("code") != "pizza"
+                or result.get("quantity") != quantity or type(amount) is not int or amount < 0):
+            self.has_context = False
+            return "I couldn't confirm the cart update. Please check the cart."
+
+        self.has_context = True
+        item = "family pizza" if quantity == 1 else "family pizzas"
+        return f"Your cart has {quantity} {item}. Total ₪{amount // 100}.{amount % 100:02d}."
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Pitzi practice chat with a simulated cart")
+    parser.add_argument("--trace", action="store_true", help="Show tool requests and replies")
+    chat = PitziChat(trace=parser.parse_args().trace)
+    print("Pitzi practice mode | Scripted English phrases | No real cart or orders")
+    print("Try 'Two family pizzas, please', then 'Actually, make it one'. Type 'exit' to quit.")
+    while True:
+        try:
+            message = input("You > ")
+        except (KeyboardInterrupt, EOFError):
+            break
+        if message.strip().lower() == "exit":
+            break
+        print("Pitzi >", chat.reply(message))
