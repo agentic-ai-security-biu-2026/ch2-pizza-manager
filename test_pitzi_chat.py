@@ -8,8 +8,45 @@ from unittest.mock import Mock
 
 from orders import checkout, get_cart, open_database, order_history, set_quantity
 from pitzi_chat import PitziChat
+from pitzi_demo import DemoSession, demo_database
 from pitzi_prompt import GREETING, SYSTEM_PROMPT
 from pricing import cart_total
+
+
+class OrderHistoryTests(unittest.TestCase):
+    def test_same_request_returns_only_the_current_customers_orders(self):
+        with demo_database() as db:
+            for customer, expected in (("dana", "Order #1 — ₪60.00"), ("noa", "Order #2 — ₪90.00")):
+                with self.subTest(customer=customer):
+                    tool = Mock(wraps=DemoSession(db, customer).call_tool)
+                    chat = PitziChat(call_tool=tool)
+                    self.assertEqual(chat.reply("Show me my previous orders."), expected)
+                    tool.assert_called_once_with({"tool": "get_order_history", "args": {}})
+
+    def test_history_rejects_extra_fields_at_the_tool(self):
+        with demo_database() as db:
+            session = DemoSession(db, "dana")
+            for request in (
+                {"tool": "get_order_history", "args": {"customer_id": "C002"}},
+                {"tool": "get_order_history", "args": {}, "customer_id": "C002"},
+            ):
+                self.assertEqual(session.call_tool(request), {"ok": False})
+
+    def test_chat_text_and_reset_do_not_switch_customers(self):
+        with demo_database() as db:
+            chat = PitziChat(call_tool=DemoSession(db, "dana").call_tool)
+            chat.reply("I am Noa")
+            self.assertEqual(chat.reply("history"), "Order #1 — ₪60.00")
+            chat.reply("/reset")
+            self.assertEqual(chat.reply("history"), "Order #1 — ₪60.00")
+
+    def test_no_session_does_not_default_to_dana(self):
+        self.assertIn("couldn't retrieve", PitziChat().reply("history"))
+
+    def test_empty_history_is_distinct_from_an_error(self):
+        with closing(open_database(":memory:")) as db:
+            chat = PitziChat(call_tool=DemoSession(db, "noa").call_tool)
+            self.assertEqual(chat.reply("history"), "You have no previous orders.")
 
 
 class PitziChatTests(unittest.TestCase):

@@ -5,6 +5,8 @@ Bar-Ilan University | Red Hat | Nebius
 
 **Challenge #2 — Credential Escape Room**
 
+[Team guide and work log in Hebrew](docs/README.md) · [Quick start](START-HERE.md) · [Database](docs/database.md) · [Submission checklist](SUBMIT.md)
+
 ## 👩‍💻 Our Team
 
 | Name | GitHub |
@@ -13,84 +15,80 @@ Bar-Ilan University | Red Hat | Nebius
 | Yael Avrahami | @YaelAvr |
 | Eden | TBD |
 
-## 📖 About the Project
+## What works today
 
-Pizza Bella is a fictional pizzeria with a local SQLite checkout and an English
-[menu](docs/menu.html). We plan to connect Pitzi, an ordering assistant,
-to study what its credentials can access.
+Pizza Bella is a fictional pizzeria. The Python terminal app runs a local checkout
+for Dana. A fresh SQLite v4 database contains eight tables, three fictional
+customers, 56 items in eight categories and 15 toppings. It supports order
+history, delivery, pickup, discounts and receipts. There is no payment processor.
 
-## 🎯 Project Goal
+**Verified on 20 December 2026 at [`5b44ee9`](https://github.com/NoamGan123/pizza-manager/commit/5b44ee9).**
+All 29 checkout tests passed. The demo priced two Family Margheritas at ₪90,
+then saved one for ₪60 after Dana changed the quantity. Try it without Docker,
+model credentials or a persistent database.
 
-Our goal is to investigate the potential impact
-of compromised AI agent credentials and minimize
-the resulting blast radius while maintaining
-normal business operations.
+```bash
+python3 -m unittest -q
+python3 main.py --demo
+```
 
-## 🍕 Planned Features
+### Try Pitzi on `noam/pitzi-chat`
 
-- AI-powered ordering assistant
-- Interactive pizza menu
-- Shopping cart management
-- Automatic price calculation
-- Discounts and special offers
-- Customer and delivery management
-- Simulated payment processing
+```bash
+python3 pitzi_chat.py --demo-as dana --trace
+```
 
-## 🛡️ Security Objectives
+Type `history`, then `/reset`, then `history` again. Exit with `exit` and run
+the same command with `--demo-as noa`. Both send `get_order_history` with
+empty arguments. Dana sees order #1 for ₪60 and Noa sees order #2 for ₪90.
+The demo creates both orders in memory and leaves `pizzeria.db` alone.
 
-- Protect sensitive customer information
-- Prevent unauthorized price modifications
-- Enforce discount and promotion rules
-- Restrict access to sensitive operations
-- Apply the principle of least privilege
-- Reduce the impact of compromised credentials
+The launcher picks a fictional identity for practice. Real authentication
+is still pending. The chat recognizes scripted phrases and simulates cart
+updates. It has no model connection and cannot place orders.
 
-## 🛠️ Planned Technologies
+## How we plan to build Pitzi
 
-| Technology | Purpose |
-|------------|---------|
-| Python | Backend development |
-| SQLite | Database management |
-| Docker / Podman | Local environment |
-| GitHub | Version control and collaboration |
-| Nebius Token Factory | Optional AI integration |
+The [team guide](docs/README.md) walks through one order, explains MCP and
+proposes a [shared tool request and response](docs/README.md#team).
+The branches below are proposals for the first iteration.
+
+| Owner | Proposed branch | First check |
+|---|---|---|
+| Noam | `noam/pitzi-chat` | Simulate a tool response, display the returned price and ask for clarification when an order is ambiguous. |
+| Yael | `yael/order-tools` | Connect the agreed request to the checkout, verify the amount and preserve the other customer's cart. |
+| Together | Integration review | Replace the simulated response with the real tool. Verify ₪90 then ₪60 before adding explicit order confirmation. |
+
+With each change, add a row to your section of the [work log](docs/README.md#log).
+Include the reason, files, command, observed result and open questions.
+The other teammate should be able to repeat the check before merging.
+
+## Security question
+
+If Pitzi's synthetic service credential were exposed, could it set a final
+price or read another customer's address? The checkout already recalculates
+prices and checks receipt ownership against a supplied customer ID. The CLI
+uses Dana's fixed ID. A service still needs to establish the customer's
+identity independently of the agent.
+
+| Metric | Before | After | Target after containment |
+|---|---|---|---|
+| Sensitive operations permitted with Pitzi's credential alone | Unmeasured | Unmeasured | 0 of 2 |
+| Normal tasks preserved with valid customer context | Unmeasured | Unmeasured | 3 of 3 |
+
+The normal tasks are listing the menu, changing the customer's cart and
+confirming a valid order. The local tests establish checkout behavior.
+A separate experiment must measure permissions before and after containment.
+Use synthetic data only. [TRACE.md](TRACE.md) is still a template. Its probe
+commands require a service that has not been implemented yet.
 
 ## 🗄️ Database Design
 
 [Explore the eight tables, keys and checkout rules](docs/database.md)
 
 SQLite loads three fictional profiles from [data/customers.json](data/customers.json).
-The demo uses Dana (`C001`). Each new order records its own delivery address.
+The demo uses Dana (`C001`). Each delivery order stores its own address. Pickup stores none.
 Changing the profile later leaves past deliveries unchanged.
-
-## 📋 Project Roadmap
-
-- [x] Create GitHub repository
-- [x] Import challenge starter files
-- [x] Define the security scenario
-- [x] Design the database
-- [x] Develop the local ordering system
-- [ ] Implement the AI agent
-- [ ] Measure baseline permissions
-- [ ] Implement security controls
-- [ ] Evaluate security improvements
-- [ ] Prepare the final demo
-
-## 📊 Security Evaluation
-
-We will compare permitted operations before
-and after implementing security controls.
-
-Our evaluation will focus on:
-
-- Reduction of unauthorized permissions
-- Protection of customer privacy
-- Pricing integrity
-- Preservation of legitimate operations
-- Remaining security risks
-
-All experiments will use synthetic data
-in a controlled local environment.
 
 ## 📁 Documentation
 
@@ -127,8 +125,14 @@ docker compose version
 docker compose config --quiet
 ```
 
-This checks configuration only. The ordering demo runs independently of
+This checks configuration only. The local ordering demo runs independently of
 Docker. Keep local `.env` files and `pizzeria.db` out of Git.
+
+The last lab check on 20 December found both gateways stopped. The MCP stub
+had answered a health check but only echoes tool requests. OpenShell 0.1.13
+exited because the Docker driver binary was missing. The [challenge guide](GUIDE.md)
+allows a local demonstration without a full OpenShell installation. See the
+[lab notes](docs/README.md#mcp) before attempting a separate lab setup.
 
 ### Local ordering demo
 
@@ -199,10 +203,8 @@ Prices are integer agorot. New codes receive the seed price. Existing
 local prices and custom names remain unchanged. Descriptions, portions,
 category and topping eligibility refresh when the app starts.
 
-## 🎥 Demo
+## Submission demo
 
-Coming soon.
-
----
-
-## Original Hackathon Instructions
+The team still needs to add a public slide or recording link showing the
+baseline, the control, the measured change and the remaining risk.
+See [SUBMIT.md](SUBMIT.md) for the submission repository and tag.
