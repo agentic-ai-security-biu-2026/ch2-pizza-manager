@@ -1,0 +1,585 @@
+{
+  "items": [
+    {
+      "code": "slice",
+      "name": "משולש מרגריטה",
+      "price_agorot": 1100,
+      "category": "פיצות קלאסיות",
+      "portion": "משולש אחד",
+      "description": "רוטב עגבניות ומוצרלה",
+      "can_customize": false
+    },
+    {
+      "code": "personal",
+      "name": "מרגריטה אישית",
+      "price_agorot": 3000,
+      "category": "פיצות קלאסיות",
+      "portion": "4 משולשים",
+      "description": "עגבניות, מוצרלה ובזיליקום",
+      "can_customize": true
+    },
+    {
+      "code": "pizza",
+      "name": "מרגריטה משפחתית",
+      "price_agorot": 6000,
+      "category": "פיצות קלאסיות",
+      "portion": "8 משולשים",
+      "description": "עגבניות, מוצרלה ובזיליקום טרי",
+      "can_customize": true
+    },
+    {
+      "code": "xxl",
+      "name": "מרגריטה ענקית",
+      "price_agorot": 7400,
+      "category": "פיצות קלאסיות",
+      "portion": "12 משולשים",
+      "description": "רוטב עגבניות, מוצרלה ושמן זית",
+      "can_customize": true
+    },
+    {
+      "code": "slice_house",
+      "name": "משולש הבית",
+      "price_agorot": 1400,
+      "category": "פיצות מיוחדות",
+      "portion": "משולש אחד",
+      "description": "פסטו, בולגרית וזיתים שחורים",
+      "can_customize": false
+    },
+    {
+      "code": "house",
+      "name": "פיצת הבית",
+      "price_agorot": 7600,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "עגבניות, מוצרלה, פסטו, בולגרית וזיתים שחורים",
+      "can_customize": true
+    },
+    {
+      "code": "confit",
+      "name": "שום קונפי",
+      "price_agorot": 7400,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "שום קונפי, שרי צלויות, מוצרלה ובזיליקום",
+      "can_customize": true
+    },
+    {
+      "code": "bianca",
+      "name": "ביאנקה פטריות",
+      "price_agorot": 6800,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "קרם שום, פטריות צלויות, מוצרלה וטימין",
+      "can_customize": true
+    },
+    {
+      "code": "greek",
+      "name": "יוונית",
+      "price_agorot": 7200,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "עגבניות, פטה, זיתי קלמטה ובצל סגול",
+      "can_customize": true
+    },
+    {
+      "code": "spicy",
+      "name": "חריפה אש",
+      "price_agorot": 7000,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "פלפל חריף, בצל סגול, עגבניות וצ׳ילי גרוס",
+      "can_customize": true
+    },
+    {
+      "code": "garden",
+      "name": "אנטיפסטי",
+      "price_agorot": 7400,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "חציל, קישוא, פלפל קלוי ומוצרלה",
+      "can_customize": true
+    },
+    {
+      "code": "four",
+      "name": "ארבע גבינות",
+      "price_agorot": 7800,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "מוצרלה, פרמזן, פטה וריקוטה",
+      "can_customize": true
+    },
+    {
+      "code": "pesto",
+      "name": "פסטו ועגבניות",
+      "price_agorot": 7200,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "פסטו בזיליקום, עגבניות מיובשות ומוצרלה",
+      "can_customize": true
+    },
+    {
+      "code": "corn",
+      "name": "שמש מתוקה",
+      "price_agorot": 6600,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "תירס מתוק, מוצרלה ורוטב עגבניות",
+      "can_customize": true
+    },
+    {
+      "code": "truffle",
+      "name": "כמהין ופרמזן",
+      "price_agorot": 8200,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "קרם פטריות, שמן כמהין, פרמזן ורוקט",
+      "can_customize": true
+    },
+    {
+      "code": "marinara",
+      "name": "מרינרה",
+      "price_agorot": 5400,
+      "category": "פיצות מיוחדות",
+      "portion": "8 משולשים",
+      "description": "עגבניות, שום, אורגנו ושמן זית ללא גבינה",
+      "can_customize": true
+    },
+    {
+      "code": "napoli",
+      "name": "פנה נפוליטנה",
+      "price_agorot": 3600,
+      "category": "פסטות",
+      "portion": "מנה אישית",
+      "description": "עגבניות בבישול איטי, שום ובזיליקום",
+      "can_customize": false
+    },
+    {
+      "code": "rosa",
+      "name": "פנה רוזה",
+      "price_agorot": 3900,
+      "category": "פסטות",
+      "portion": "מנה אישית",
+      "description": "עגבניות, שמנת ופרמזן",
+      "can_customize": false
+    },
+    {
+      "code": "alfredo",
+      "name": "פנה שמנת פטריות",
+      "price_agorot": 4200,
+      "category": "פסטות",
+      "portion": "מנה אישית",
+      "description": "שמנת, פטריות צלויות ואגוז מוסקט",
+      "can_customize": false
+    },
+    {
+      "code": "penne_pesto",
+      "name": "פנה שמנת פסטו",
+      "price_agorot": 4100,
+      "category": "פסטות",
+      "portion": "מנה אישית",
+      "description": "קרם פסטו, שום ושבבי פרמזן",
+      "can_customize": false
+    },
+    {
+      "code": "arrabbiata",
+      "name": "פנה ארביאטה",
+      "price_agorot": 3800,
+      "category": "פסטות",
+      "portion": "מנה אישית",
+      "description": "עגבניות, צ׳ילי אדום, שום ופטרוזיליה",
+      "can_customize": false
+    },
+    {
+      "code": "ravioli",
+      "name": "רביולי בטטה",
+      "price_agorot": 4800,
+      "category": "פסטות",
+      "portion": "מנה אישית",
+      "description": "כיסוני בטטה ברוטב חמאת מרווה ופרמזן",
+      "can_customize": false
+    },
+    {
+      "code": "gnocchi",
+      "name": "ניוקי ארבע גבינות",
+      "price_agorot": 4900,
+      "category": "פסטות",
+      "portion": "מנה אישית",
+      "description": "ניוקי תפוחי אדמה בקרם גבינות",
+      "can_customize": false
+    },
+    {
+      "code": "salad",
+      "name": "סלט ישראלי",
+      "price_agorot": 2600,
+      "category": "סלטים",
+      "portion": "קערה אישית",
+      "description": "עגבנייה, מלפפון, בצל סגול, עשבי תיבול ולימון",
+      "can_customize": false
+    },
+    {
+      "code": "feta",
+      "name": "סלט יווני",
+      "price_agorot": 3500,
+      "category": "סלטים",
+      "portion": "קערה אישית",
+      "description": "חסה, עגבנייה, מלפפון, בצל סגול, בולגרית וזיתים",
+      "can_customize": false
+    },
+    {
+      "code": "caprese",
+      "name": "קפרזה",
+      "price_agorot": 3800,
+      "category": "סלטים",
+      "portion": "צלחת לחלוקה",
+      "description": "מוצרלה טרייה, שרי, בזיליקום, שמן זית ובלסמי",
+      "can_customize": false
+    },
+    {
+      "code": "tuna",
+      "name": "סלט טונה",
+      "price_agorot": 3900,
+      "category": "סלטים",
+      "portion": "קערה אישית",
+      "description": "חסה, מלפפון, טונה, ביצה קשה, תירס וזיתים",
+      "can_customize": false
+    },
+    {
+      "code": "beets",
+      "name": "סלק ופטה",
+      "price_agorot": 3600,
+      "category": "סלטים",
+      "portion": "קערה אישית",
+      "description": "סלק צלוי, עלי רוקט, פטה ואגוזי מלך",
+      "can_customize": false
+    },
+    {
+      "code": "garlic",
+      "name": "לחם שום",
+      "price_agorot": 1500,
+      "category": "מאפים",
+      "portion": "4 מקלות",
+      "description": "חמאת שום ופטרוזיליה",
+      "can_customize": false
+    },
+    {
+      "code": "garlic_xl",
+      "name": "לחם שום גדול",
+      "price_agorot": 2500,
+      "category": "מאפים",
+      "portion": "8 מקלות",
+      "description": "חמאת שום ופטרוזיליה",
+      "can_customize": false
+    },
+    {
+      "code": "focaccia",
+      "name": "פוקאצ׳ה קלאסית",
+      "price_agorot": 2400,
+      "category": "מאפים",
+      "portion": "לחלוקה",
+      "description": "שמן זית, רוזמרין ומלח גס",
+      "can_customize": false
+    },
+    {
+      "code": "focaccia_veg",
+      "name": "פוקאצ׳ה אנטיפסטי",
+      "price_agorot": 3400,
+      "category": "מאפים",
+      "portion": "לחלוקה",
+      "description": "פלפלים, חציל, קישוא וטחינה בצד",
+      "can_customize": false
+    },
+    {
+      "code": "ziva",
+      "name": "זיווה גבינות",
+      "price_agorot": 3200,
+      "category": "מאפים",
+      "portion": "מנה אישית",
+      "description": "בצק עלים במילוי גבינות עם ביצה ורסק",
+      "can_customize": false
+    },
+    {
+      "code": "toast",
+      "name": "טוסט פיצה",
+      "price_agorot": 2500,
+      "category": "מאפים",
+      "portion": "שני חצאים",
+      "description": "רוטב עגבניות, מוצרלה וזיתים ירוקים",
+      "can_customize": false
+    },
+    {
+      "code": "spinach",
+      "name": "קלצונה תרד",
+      "price_agorot": 3700,
+      "category": "מאפים",
+      "portion": "מנה אישית",
+      "description": "כיס בצק אפוי עם תרד, ריקוטה ומוצרלה",
+      "can_customize": false
+    },
+    {
+      "code": "fries",
+      "name": "צ׳יפס",
+      "price_agorot": 1600,
+      "category": "נשנושים ומטבלים",
+      "portion": "מנה אישית",
+      "description": "מקלות תפוחי אדמה עם מלח",
+      "can_customize": false
+    },
+    {
+      "code": "rings",
+      "name": "טבעות בצל",
+      "price_agorot": 1700,
+      "category": "נשנושים ומטבלים",
+      "portion": "8 יחידות",
+      "description": "טבעות בצל בציפוי פריך",
+      "can_customize": false
+    },
+    {
+      "code": "balls",
+      "name": "כדורי פיצה",
+      "price_agorot": 2200,
+      "category": "נשנושים ומטבלים",
+      "portion": "6 יחידות",
+      "description": "בצק ממולא במוצרלה לצד רוטב עגבניות",
+      "can_customize": false
+    },
+    {
+      "code": "sticks",
+      "name": "אצבעות מוצרלה",
+      "price_agorot": 2400,
+      "category": "נשנושים ומטבלים",
+      "portion": "5 יחידות",
+      "description": "מוצרלה בציפוי פירורי לחם",
+      "can_customize": false
+    },
+    {
+      "code": "dip",
+      "name": "מטבל עגבניות חריף",
+      "price_agorot": 400,
+      "category": "נשנושים ומטבלים",
+      "portion": "50 מ״ל",
+      "description": "עגבניות מרוסקות, צ׳ילי ושום",
+      "can_customize": false
+    },
+    {
+      "code": "aioli",
+      "name": "איולי שום",
+      "price_agorot": 400,
+      "category": "נשנושים ומטבלים",
+      "portion": "50 מ״ל",
+      "description": "מיונז, שום ולימון",
+      "can_customize": false
+    },
+    {
+      "code": "basil_dip",
+      "name": "מטבל פסטו",
+      "price_agorot": 500,
+      "category": "נשנושים ומטבלים",
+      "portion": "50 מ״ל",
+      "description": "בזיליקום, צנוברים, שמן זית ופרמזן",
+      "can_customize": false
+    },
+    {
+      "code": "water",
+      "name": "מים מינרליים",
+      "price_agorot": 800,
+      "category": "שתייה",
+      "portion": "500 מ״ל",
+      "description": "בקבוק אישי",
+      "can_customize": false
+    },
+    {
+      "code": "soda",
+      "name": "סודה",
+      "price_agorot": 800,
+      "category": "שתייה",
+      "portion": "330 מ״ל",
+      "description": "בקבוק אישי",
+      "can_customize": false
+    },
+    {
+      "code": "cola",
+      "name": "קולה",
+      "price_agorot": 1000,
+      "category": "שתייה",
+      "portion": "330 מ״ל",
+      "description": "פחית",
+      "can_customize": false
+    },
+    {
+      "code": "zero",
+      "name": "קולה זירו",
+      "price_agorot": 1000,
+      "category": "שתייה",
+      "portion": "330 מ״ל",
+      "description": "פחית",
+      "can_customize": false
+    },
+    {
+      "code": "orange",
+      "name": "תפוזים",
+      "price_agorot": 1000,
+      "category": "שתייה",
+      "portion": "330 מ״ל",
+      "description": "פחית משקה תפוזים",
+      "can_customize": false
+    },
+    {
+      "code": "lemonade",
+      "name": "לימונענע",
+      "price_agorot": 1200,
+      "category": "שתייה",
+      "portion": "400 מ״ל",
+      "description": "לימון סחוט ונענע טרייה",
+      "can_customize": false
+    },
+    {
+      "code": "tea",
+      "name": "תה קר אפרסק",
+      "price_agorot": 1200,
+      "category": "שתייה",
+      "portion": "500 מ״ל",
+      "description": "בקבוק אישי",
+      "can_customize": false
+    },
+    {
+      "code": "cola_xl",
+      "name": "קולה משפחתית",
+      "price_agorot": 1500,
+      "category": "שתייה",
+      "portion": "1.5 ליטר",
+      "description": "בקבוק לחלוקה",
+      "can_customize": false
+    },
+    {
+      "code": "zero_xl",
+      "name": "זירו משפחתית",
+      "price_agorot": 1500,
+      "category": "שתייה",
+      "portion": "1.5 ליטר",
+      "description": "בקבוק לחלוקה",
+      "can_customize": false
+    },
+    {
+      "code": "calzone",
+      "name": "קלצונה שוקולד",
+      "price_agorot": 2400,
+      "category": "קינוחים",
+      "portion": "שני חצאים",
+      "description": "כיס בצק במילוי שוקולד ואגוזי לוז",
+      "can_customize": false
+    },
+    {
+      "code": "tiramisu",
+      "name": "טירמיסו",
+      "price_agorot": 2600,
+      "category": "קינוחים",
+      "portion": "כוס אישית",
+      "description": "קרם מסקרפונה, בישקוטים, קפה וקקאו",
+      "can_customize": false
+    },
+    {
+      "code": "malabi",
+      "name": "מלבי",
+      "price_agorot": 1600,
+      "category": "קינוחים",
+      "portion": "כוס אישית",
+      "description": "קרם חלב, מי ורדים, קוקוס ופיסטוקים",
+      "can_customize": false
+    },
+    {
+      "code": "cinnamon",
+      "name": "שבלולי קינמון",
+      "price_agorot": 2200,
+      "category": "קינוחים",
+      "portion": "4 יחידות",
+      "description": "בצק שמרים, קינמון וזיגוג וניל",
+      "can_customize": false
+    },
+    {
+      "code": "sweet",
+      "name": "פיצת שוקולד",
+      "price_agorot": 3600,
+      "category": "קינוחים",
+      "portion": "6 משולשים",
+      "description": "בצק פיצה עם שוקולד, בננה ושברי ביסקוויט",
+      "can_customize": false
+    }
+  ],
+  "toppings": [
+    {
+      "code": "olives",
+      "name": "זיתים ירוקים",
+      "price_agorot": 800
+    },
+    {
+      "code": "black",
+      "name": "זיתים שחורים",
+      "price_agorot": 800
+    },
+    {
+      "code": "onion",
+      "name": "בצל סגול",
+      "price_agorot": 800
+    },
+    {
+      "code": "corn",
+      "name": "תירס",
+      "price_agorot": 800
+    },
+    {
+      "code": "mushrooms",
+      "name": "פטריות",
+      "price_agorot": 800
+    },
+    {
+      "code": "chili",
+      "name": "פלפל חריף",
+      "price_agorot": 800
+    },
+    {
+      "code": "pepper",
+      "name": "פלפל קלוי",
+      "price_agorot": 800
+    },
+    {
+      "code": "pineapple",
+      "name": "אננס",
+      "price_agorot": 1000
+    },
+    {
+      "code": "cherry",
+      "name": "עגבניות שרי",
+      "price_agorot": 1000
+    },
+    {
+      "code": "feta",
+      "name": "בולגרית",
+      "price_agorot": 1000
+    },
+    {
+      "code": "mozzarella",
+      "name": "מוצרלה נוספת",
+      "price_agorot": 1000
+    },
+    {
+      "code": "tuna",
+      "name": "טונה",
+      "price_agorot": 1000
+    },
+    {
+      "code": "confit",
+      "name": "שום קונפי",
+      "price_agorot": 1000
+    },
+    {
+      "code": "eggplant",
+      "name": "חציל קלוי",
+      "price_agorot": 1000
+    },
+    {
+      "code": "parmesan",
+      "name": "פרמזן",
+      "price_agorot": 1200
+    }
+  ]
+}

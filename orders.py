@@ -4,15 +4,11 @@ import json
 import sqlite3
 from pathlib import Path
 
-from pricing import CartLine, cart_total
+from catalog import seed_catalog, upgrade_catalog
+from pricing import COUPON, CartLine, Topping, quote
 
 
 CUSTOMER_FILE = Path(__file__).parent / "data" / "customers.json"
-MENU = [
-    ("pizza", "Family pizza", 6000),
-    ("garlic", "Garlic bread", 1500),
-    ("cola", "Cola", 1000),
-]
 
 
 def _create_tables(db: sqlite3.Connection) -> None:
@@ -70,10 +66,7 @@ def _seed_demo_data(db: sqlite3.Connection) -> None:
         VALUES (:customer_id, :full_name, :phone, :email, :default_address)
         ON CONFLICT(customer_id) DO NOTHING
     """, customers)
-    db.executemany("""
-        INSERT INTO menu (code, name, price_agorot) VALUES (?, ?, ?)
-        ON CONFLICT(code) DO NOTHING
-    """, MENU)
+    seed_catalog(db)
 
 
 def _restore_legacy_orders(db: sqlite3.Connection) -> None:
@@ -110,7 +103,7 @@ def open_database(path: Path | str) -> sqlite3.Connection:
         with db:
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
+            if version > 3:
                 raise RuntimeError("This database requires a newer version of Pizza Manager.")
             legacy = version == 0 and db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'"
@@ -122,11 +115,20 @@ def open_database(path: Path | str) -> sqlite3.Connection:
                 db.execute("ALTER TABLE order_items RENAME TO old_order_items")
             if version == 0:
                 _create_tables(db)
+            if version < 2:
+                upgrade_catalog(db)
             _seed_demo_data(db)
             if legacy:
                 _restore_legacy_orders(db)
-            if version == 0:
-                db.execute("PRAGMA user_version = 1")
+            if version < 3:
+                db.execute("ALTER TABLE orders ADD COLUMN zone TEXT NOT NULL DEFAULT 'legacy'")
+                db.execute("ALTER TABLE orders ADD COLUMN delivery_fee INTEGER NOT NULL DEFAULT 0")
+                db.execute("ALTER TABLE orders ADD COLUMN combo_discount INTEGER NOT NULL DEFAULT 0")
+                db.execute("ALTER TABLE orders ADD COLUMN coupon TEXT")
+                db.execute("ALTER TABLE orders ADD COLUMN coupon_discount INTEGER NOT NULL DEFAULT 0")
+                db.execute("ALTER TABLE order_items ADD COLUMN name TEXT")
+                db.execute("CREATE INDEX customer_orders ON orders(customer_id, id)")
+                db.execute("PRAGMA user_version = 3")
     except Exception:
         db.close()
         raise
@@ -157,11 +159,19 @@ def get_cart(db: sqlite3.Connection, customer_id: str) -> list[CartLine]:
         FROM cart_items AS c JOIN menu AS m ON m.code = c.code
         WHERE c.customer_id = ? ORDER BY m.code
     """, (customer_id,))
-    return [CartLine(*row) for row in rows]
+    extras: dict[str, list[Topping]] = {}
+    for code, topping, name, side, price in db.execute("""
+        SELECT c.code, t.code, t.name, c.side, t.price_agorot
+        FROM cart_toppings c JOIN toppings t ON t.code = c.topping
+        WHERE c.customer_id = ? ORDER BY c.code, t.code
+    """, (customer_id,)):
+        extras.setdefault(code, []).append(Topping(topping, name, side, price if side == "full" else price // 2))
+    return [CartLine(*row, tuple(extras.get(row[0], ()))) for row in rows]
 
 
 def checkout(
-    db: sqlite3.Connection, customer_id: str, *, delivery_address: str | None = None
+    db: sqlite3.Connection, customer_id: str, *, delivery_address: str | None = None,
+    zone: str = "local", coupon: str | None = None,
 ) -> tuple[int, int]:
     # Read prices, record the order and empty the cart as one transaction.
     with db:
@@ -169,23 +179,71 @@ def checkout(
         lines = get_cart(db, customer_id)
         if not lines:
             raise ValueError("Add an item before checking out.")
-        if delivery_address is None:
-            delivery_address = db.execute(
-                "SELECT default_address FROM customers WHERE customer_id = ?",
-                (customer_id,),
-            ).fetchone()[0]
-        if not delivery_address.strip():
-            raise ValueError("Enter a delivery address.")
-        total = cart_total(lines)
+        bill = quote(lines, zone, coupon)
+        if bill.subtotal < bill.minimum:
+            raise ValueError(f"Minimum after discounts for {zone} delivery is ₪{bill.minimum // 100}.")
+        if zone == "pickup":
+            delivery_address = None
+        else:
+            if delivery_address is None:
+                delivery_address = db.execute(
+                    "SELECT default_address FROM customers WHERE customer_id = ?",
+                    (customer_id,),
+                ).fetchone()[0]
+            delivery_address = delivery_address.strip()
+            if not delivery_address:
+                raise ValueError("Enter a delivery address.")
         order_id = db.execute("""
-            INSERT INTO orders (customer_id, total_agorot, delivery_address)
-            VALUES (?, ?, ?)
-        """, (customer_id, total, delivery_address.strip())).lastrowid
+            INSERT INTO orders (customer_id, total_agorot, delivery_address, zone, delivery_fee,
+                                combo_discount, coupon, coupon_discount)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (customer_id, bill.total, delivery_address, zone, bill.delivery_fee, bill.combo,
+              COUPON if bill.coupon_discount else None, bill.coupon_discount)).lastrowid
         db.executemany("""
             INSERT INTO order_items
-                (order_id, code, quantity, unit_price_agorot, discount_agorot)
-            VALUES (?, ?, ?, ?, ?)
-        """, [(order_id, line.code, line.quantity, line.unit_price, line.discount)
+                (order_id, code, quantity, unit_price_agorot, discount_agorot, name)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, [(order_id, line.code, line.quantity, line.unit_price, line.discount, line.name)
               for line in lines])
+        db.executemany("""
+            INSERT INTO order_toppings (order_id, code, topping, name, side, unit_price_agorot)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, [(order_id, line.code, t.code, t.name, t.side, t.price)
+              for line in lines for t in line.toppings])
         db.execute("DELETE FROM cart_items WHERE customer_id = ?", (customer_id,))
-    return order_id, total
+    return order_id, bill.total
+
+
+def order_history(db: sqlite3.Connection, customer_id: str) -> list[sqlite3.Row]:
+    """Newest first. Keep addresses off the summary list."""
+    cursor = db.cursor()
+    cursor.row_factory = sqlite3.Row
+    return cursor.execute("""
+        SELECT id, placed_at, zone, total_agorot FROM orders
+        WHERE customer_id = ? ORDER BY id DESC
+    """, (customer_id,)).fetchall()
+
+
+def get_receipt(db: sqlite3.Connection, customer_id: str, order_id: int) -> dict:
+    """Read only saved values, including discounts and each topping charge."""
+    cursor = db.cursor()
+    cursor.row_factory = sqlite3.Row
+    row = cursor.execute("""
+        SELECT id, placed_at, delivery_address, zone, delivery_fee, combo_discount,
+               coupon, coupon_discount, total_agorot
+        FROM orders WHERE customer_id = ? AND id = ?
+    """, (customer_id, order_id)).fetchone()
+    if row is None:
+        raise ValueError("Order not found.")
+    receipt = dict(row)
+    items = [dict(item) for item in cursor.execute("""
+        SELECT code, COALESCE(name, code) AS name, quantity, unit_price_agorot, discount_agorot
+        FROM order_items WHERE order_id = ? ORDER BY code
+    """, (order_id,))]
+    for item in items:
+        item["toppings"] = [dict(t) for t in cursor.execute("""
+            SELECT name, side, unit_price_agorot FROM order_toppings
+            WHERE order_id = ? AND code = ? ORDER BY topping
+        """, (order_id, item["code"]))]
+    receipt["items"] = items
+    return receipt

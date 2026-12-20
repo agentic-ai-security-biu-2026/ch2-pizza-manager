@@ -15,13 +15,9 @@ Bar-Ilan University | Red Hat | Nebius
 
 ## 📖 About the Project
 
-Pizza Manager is an AI-powered pizza ordering system
-designed to explore security risks associated
-with AI agents.
-
-Our fictional pizzeria uses an AI assistant to
-manage orders, promotions, pricing and customer
-information.
+Pizza Bella is a fictional pizzeria with a local SQLite checkout and a Hebrew
+[menu](docs/menu.html). We plan to connect Pitzi, an ordering assistant,
+to study what its credentials can access.
 
 ## 🎯 Project Goal
 
@@ -61,9 +57,7 @@ normal business operations.
 
 ## 🗄️ Database Design
 
-![SQLite schema linking customers, cart items, menu items, orders and order lines](docs/database-erd.svg)
-
-[Explore the five tables, keys and checkout rules](docs/database.md)
+[Explore the eight tables, keys and checkout rules](docs/database.md)
 
 SQLite loads three fictional profiles from [data/customers.json](data/customers.json).
 The demo uses Dana (`C001`). Each new order records its own delivery address.
@@ -73,9 +67,9 @@ Changing the profile later leaves past deliveries unchanged.
 
 - [x] Create GitHub repository
 - [x] Import challenge starter files
-- [ ] Define the security scenario
-- [ ] Design the database
-- [ ] Develop the ordering system
+- [x] Define the security scenario
+- [x] Design the database
+- [x] Develop the local ordering system
 - [ ] Implement the AI agent
 - [ ] Measure baseline permissions
 - [ ] Implement security controls
@@ -145,6 +139,58 @@ and keeps its carts and order history. Try `pizza 2`, then `pizza 1`, then
 `checkout`. The number after an item sets its quantity. The discount applies once per
 order to the second family pizza. Use `exit` to close the demo.
 The last command runs the order tests with temporary databases.
+
+### Deals, delivery and order history
+
+[Hebrew quick start](START-HERE.md) · [Menu and offers](docs/menu.html)
+
+Run `python3 main.py` and enter `deals` for delivery minimums and current offers.
+Use `pickup` or `delivery local`, `delivery city`, `delivery outer` with an optional
+one-time address after the zone. The CLI takes a simulated zone without geocoding.
+The default is free local delivery to Dana's saved address. Options and coupon reset
+after checkout or exit. Unsubmitted items and toppings persist locally.
+
+Each personal pizza paired with a cola, zero or orange can saves ₪5.
+`coupon BELLA10` saves ₪10 once from ₪100 after automatic deals. Use
+`coupon off` to clear it. City delivery costs ₪12 with a ₪50 minimum.
+Outer delivery costs ₪20 with an ₪80 minimum. Minimums use the discounted
+subtotal. Delivery is free from ₪150 after automatic deals, before the coupon.
+
+Try `pizza 2`, `cola 1`, `coupon BELLA10`, `delivery city`, `checkout` in an
+empty cart. The final price is ₪102. Type `history`, then `receipt 1` using
+the order number shown. Old receipts use saved amounts. The local CLI uses
+Dana's fixed customer ID. An authenticated API is still pending.
+
+### Explore Pizza Bella
+
+Open [the Hebrew menu](docs/menu.html) locally or run `python3 main.py`.
+In the checkout, type `menu`, `info bianca` or `toppings` to browse.
+Starting with an empty cart, try the following commands.
+
+```text
+pizza 2
+top pizza olives left
+top pizza mozzarella right
+cart
+pizza 1
+checkout
+exit
+```
+
+Two family pizzas cost ₪90 before extras. Each pizza has ₪4 of olives
+and ₪5 of extra mozzarella, so the cart goes from ₪108 to ₪69 when
+one pizza remains. Only the second plain family pizza base gets the
+50% discount, once per order. Toppings are charged per pizza, with half
+price for a half. All pizzas with the same code share toppings. Choose
+`full`, `left`, `right` or `off`. For example, `top pizza olives off` removes olives.
+
+[data/menu.json](data/menu.json) seeds the shared catalog. Each teammate
+uses their own SQLite file. The first run adds the menu fields and the
+three topping tables to the old schema. Keep a private backup before
+upgrading because older code cannot open the upgraded database.
+Prices are integer agorot. New codes receive the seed price. Existing
+local prices and custom names remain unchanged. Descriptions, portions,
+category and topping eligibility refresh when the app starts.
 
 ## 🎥 Demo
 

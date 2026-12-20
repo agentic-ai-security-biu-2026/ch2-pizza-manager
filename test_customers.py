@@ -87,10 +87,17 @@ class CustomerTests(unittest.TestCase):
     def test_old_database_keeps_order_history_carts_and_local_menu(self):
         self.make_legacy_database()
         with closing(open_database(self.path)) as db:
-            self.assertEqual(db.execute("SELECT * FROM orders").fetchall(),
-                             [(42, "C001", 9000, "2026-12-14 12:00:00", None)])
-            self.assertEqual(db.execute("SELECT * FROM order_items").fetchall(),
-                             [(42, "pizza", 2, 6000, 3000)])
+            saved = db.execute("""
+                SELECT id, customer_id, total_agorot, placed_at, delivery_address, zone,
+                       delivery_fee, combo_discount, coupon, coupon_discount FROM orders
+            """).fetchall()
+            self.assertEqual(saved, [(42, "C001", 9000, "2026-12-14 12:00:00", None,
+                                      "legacy", 0, 0, None, 0)])
+            items = db.execute("""
+                SELECT order_id, code, quantity, unit_price_agorot, discount_agorot, name
+                FROM order_items
+            """).fetchall()
+            self.assertEqual(items, [(42, "pizza", 2, 6000, 3000, None)])
             self.assertEqual(db.execute("SELECT * FROM cart_items ORDER BY customer_id").fetchall(),
                              [("C002", "pizza", 1), ("C003", "pizza", 2)])
             self.assertEqual(checkout(db, "C002"), (43, 7000))
