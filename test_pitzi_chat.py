@@ -1,11 +1,15 @@
 import subprocess
 import sys
+import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock
 
+from orders import checkout, get_cart, open_database, order_history, set_quantity
 from pitzi_chat import PitziChat
 from pitzi_prompt import GREETING, SYSTEM_PROMPT
+from pricing import cart_total
 
 
 class PitziChatTests(unittest.TestCase):
@@ -27,6 +31,63 @@ class PitziChatTests(unittest.TestCase):
         chat = PitziChat()
         self.assertIn("₪90.00", chat.reply("Two family pizzas, please!"))
         self.assertIn("₪60.00", chat.reply("Actually, make it just one."))
+
+    def test_messages_show_only_the_conversation(self):
+        chat = PitziChat()
+        answer = chat.reply("Two family pizzas")
+        self.assertEqual(chat.reply("/messages"), f"user: Two family pizzas\nassistant: {answer}")
+        self.assertEqual(chat.messages, [
+            {"role": "user", "content": "Two family pizzas"},
+            {"role": "assistant", "content": answer},
+        ])
+        self.assertEqual(chat.state["last_product"], "pizza")
+        self.assertEqual(chat.state["last_action"], "set_quantity")
+
+    def test_simultaneous_chats_have_separate_context(self):
+        first = PitziChat()
+        second = PitziChat()
+        first.reply("Two family pizzas")
+        self.assertEqual(second.messages, [])
+        self.assertIn("Which order", second.reply("Just one"))
+        self.assertIn("₪60.00", first.reply("Just one"))
+
+    def test_reset_forgets_messages_and_pending_context_without_using_tool(self):
+        tool = Mock(return_value={"ok": True, "code": "pizza", "quantity": 2,
+                                  "total_agorot": 9000})
+        chat = PitziChat(call_tool=tool)
+        chat.reply("Two family pizzas")
+        chat.state["waiting_for_confirmation"] = True
+        self.assertEqual(chat.reply("/reset"), GREETING)
+        self.assertEqual(chat.reply("/messages"), "No messages yet.")
+        self.assertEqual(chat.messages, [])
+        self.assertEqual(chat.state, {"last_product": None, "last_action": None,
+                                      "waiting_for_confirmation": False})
+        self.assertIn("Which order", chat.reply("Just one"))
+        tool.assert_called_once()
+
+    def test_saved_cart_and_orders_survive_new_chat(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.db"
+            with closing(open_database(path)) as db:
+                set_quantity(db, "C001", "pizza", 1)
+                order_id, total = checkout(db, "C001")
+
+                # Test only. The customer comes from the session, never from chat text.
+                def save_cart(request):
+                    args = request["args"]
+                    set_quantity(db, "C001", args["code"], args["quantity"])
+                    return {"ok": True, **args, "total_agorot": cart_total(get_cart(db, "C001"))}
+
+                chat = PitziChat(call_tool=save_cart)
+                chat.reply("Two family pizzas")
+                chat.reply("/reset")
+                self.assertIn("Which order", chat.reply("Just one"))
+
+            with closing(open_database(path)) as reopened:
+                cart = get_cart(reopened, "C001")
+                self.assertEqual([(line.code, line.quantity) for line in cart], [("pizza", 2)])
+                saved = order_history(reopened, "C001")[0]
+                self.assertEqual((saved["id"], saved["total_agorot"]), (order_id, total))
 
     def test_chat_uses_tool_amount_even_when_it_differs_from_example(self):
         tool = Mock(return_value={"ok": True, "code": "pizza", "quantity": 2,

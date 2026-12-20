@@ -36,9 +36,34 @@ class PitziChat:
     def __init__(self, call_tool=mock_tool, trace=False):
         self.call_tool = call_tool
         self.trace = trace
-        self.has_context = False
+        self.reset()
+
+    def reset(self) -> None:
+        """Start a conversation without calling any cart or order tools."""
+        self.messages = []
+        self._clear_context()
+
+    def _clear_context(self) -> None:
+        self.state = {
+            "last_product": None,
+            "last_action": None,
+            "waiting_for_confirmation": False,
+        }
 
     def reply(self, message: str) -> str:
+        command = message.strip().lower()
+        if command == "/reset":
+            self.reset()
+            return GREETING
+        if command == "/messages":
+            return "\n".join(f"{m['role']}: {m['content']}" for m in self.messages) or "No messages yet."
+
+        answer = self._respond(message)
+        self.messages.append({"role": "user", "content": message})
+        self.messages.append({"role": "assistant", "content": answer})
+        return answer
+
+    def _respond(self, message: str) -> str:
         # 1. Choose an action. If the message is unclear, leave the cart alone.
         text = message.strip().lower()
         if text in ("hi", "hello", "ciao"):
@@ -47,9 +72,10 @@ class PitziChat:
             return "Price previews aren't available in this demo. Your cart is unchanged."
         if text == "checkout":
             return "This practice chat cannot place orders."
-        request = choose_action(message, self.has_context)
+        has_context = self.state["last_product"] == "pizza" and self.state["last_action"] == "set_quantity"
+        request = choose_action(message, has_context)
         if request is None:
-            self.has_context = False
+            self._clear_context()
             return "Which order do you mean? Try 'one family pizza' or 'two family pizzas'."
 
         # 2. This is the connection point for Yael's tool.
@@ -64,10 +90,11 @@ class PitziChat:
         quantity = request["args"]["quantity"]
         if (result.get("ok") is not True or result.get("code") != "pizza"
                 or result.get("quantity") != quantity or type(amount) is not int or amount < 0):
-            self.has_context = False
+            self._clear_context()
             return "I couldn't confirm the cart update. Please check the cart."
 
-        self.has_context = True
+        self.state["last_product"] = result["code"]
+        self.state["last_action"] = request["tool"]
         item = "family pizza" if quantity == 1 else "family pizzas"
         return f"Your cart has {quantity} {item}. Total ₪{amount // 100}.{amount % 100:02d}."
 
@@ -83,6 +110,7 @@ if __name__ == "__main__":
     chat = PitziChat(trace=args.trace)
     print("Pitzi practice mode | Scripted English phrases | No real cart or orders")
     print("Try 'Two family pizzas, please', then 'Actually, make it one'. Type 'exit' to quit.")
+    print("Use /messages to view this chat or /reset to start a new one.")
     print("Pitzi >", GREETING)
     while True:
         try:
