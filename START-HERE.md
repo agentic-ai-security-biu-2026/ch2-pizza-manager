@@ -1,60 +1,74 @@
-# פיצה בלה • הגרסה המשותפת של התפריט
+# Pizza Bella quick start
 
-זו גרסה עצמאית של הקופה ב־Python 3.10 ומעלה. אין צורך ב־Docker או בהתקנת ספריות. התפריט נמצא ב־[docs/menu.html](docs/menu.html) ונתוני ההתחלה ב־[data/menu.json](data/menu.json).
+The checkout runs on Python 3.10 or newer with the standard library.
+Docker is optional for the ordering demo. See the [menu and offers](docs/menu.html)
+and [catalog data](data/menu.json).
 
-## הפעלה ראשונה
+## Update your local copy
 
-חלצו את החבילה לתיקייה חדשה. ב־Ubuntu פתחו בה טרמינל והריצו
+From a clean checkout on `main`, run these commands in Ubuntu or WSL.
 
 ```bash
+git pull --ff-only origin main
 python3 -m unittest -q
-python3 main.py --demo
+```
+
+If you already have a local `pizzeria.db`, save a private backup before starting
+the app. Older versions cannot open the upgraded database.
+
+```bash
 python3 main.py
 ```
 
-ב־Windows אפשר להחליף את `python3` ב־`python`. הדמו רץ בזיכרון. ההרצה הרגילה יוצרת בתיקייה מסד SQLite אישי בשם `pizzeria.db`. לא משתפים את המסד בין חברות הצוות. הקופה נפתחת בתור דנה.
+On Windows, use `python` if `python3` is unavailable. Starting the app creates
+or upgrades your own SQLite file. Version 4 translates standard labels on the
+menu and saved receipts to English. It preserves local price changes, custom
+names, carts and order history. Do not commit your database. The optional
+`python3 main.py --demo` runs in memory and leaves saved data untouched.
 
-## הזמנה לדוגמה בסל ריק
+## Try an order
 
-| מה להקליד | מה יקרה |
+The terminal opens Dana's cart. Start with an empty cart for these totals.
+
+| Command | Result |
 |---|---|
-| `menu` | התפריט המלא ומחירי הקופה המקומית |
-| `info bianca` | גודל ומרכיבים של ביאנקה פטריות |
-| `toppings` | קודים של תוספות ומחירים למגש ולחצי |
-| `pizza 2` | שתי משפחתיות ב־90 ₪ |
-| `top pizza olives left` | זיתים בחצי השמאלי של כל מגש, סך הכול 98 ₪ |
-| `top pizza mozzarella right` | תוספת מוצרלה בחצי הימני בכל מגש, סך הכול 108 ₪ |
-| `pizza 1` | נשארת פיצה אחת עם שתי התוספות ב־69 ₪ |
-| `checkout` | שמירת ההזמנה וריקון הסל |
-| `exit` | יציאה |
+| `menu` | Show all categories, item codes and local prices. |
+| `info bianca` | See the portion and ingredients for Mushroom Bianca. |
+| `toppings` | See topping codes and prices for a full or half pizza. |
+| `pizza 2` | Two Family Margheritas cost ₪90 with the second at half price. |
+| `top pizza olives left` | Add green olives to the left half of each pizza for a total of ₪98. |
+| `top pizza mozzarella right` | Add extra mozzarella to each right half for a total of ₪108. |
+| `pizza 1` | Keep one pizza and both toppings for ₪69. |
+| `checkout` | Save the order and clear the cart. |
+| `history` | List Dana's orders, newest first. |
+| `receipt 1` | Show the receipt for order 1. Use the number from your history. |
+| `exit` | Close the app. |
 
-המספר אחרי קוד מנה קובע את הכמות הכוללת. אפס מסיר את המנה ואת התוספות שלה. לכל קוד מנה יש שורת סל אחת, כך שכל המגשים באותה שורה מקבלים אותן תוספות. אפשר לבחור `full`, `left`, `right` או להסיר תוספת עם `off`. המבצע חל פעם אחת על מחיר הבסיס של המרגריטה המשפחתית השנייה בלבד.
+Quantities are absolute. Set the quantity to zero to remove an item and its
+toppings. Pizzas with the same code share toppings. Choose `full`, `left`,
+`right` or `off`. Only the base price of the second Family Margherita gets
+the half-price discount, once per order.
 
-## מבצעים ומשלוח
+## Deals and delivery
 
-הקלידו `deals` להצגת התנאים. מרגריטה אישית עם פחית קולה, זירו או תפוזים מזכה ב־5 ₪ הנחה לכל זוג. הקופון `coupon BELLA10` נותן עוד 10 ₪ הנחה פעם אחת מסכום של 100 ₪ אחרי המבצעים האוטומטיים. מתחת לסף הקופון ממתין ואינו מחויב. לביטול הקלידו `coupon off`.
+Type `deals` to review the offers. Each Personal Margherita paired with a can
+of Cola, Cola Zero or Orange Soda saves ₪5. Enter `coupon BELLA10` for ₪10
+off once the subtotal after automatic deals reaches ₪100. Below that threshold
+the coupon remains pending. Enter `coupon off` to remove it.
 
-| פקודה | דמי משלוח | מינימום אחרי הנחות |
+| Command | Fee | Minimum after discounts |
 |---|---|---|
-| `pickup` | איסוף עצמי בחינם | אין |
-| `delivery local` | משלוח שכונתי בחינם | אין |
-| `delivery city` | 12 ₪ | 50 ₪ |
-| `delivery outer` | 20 ₪ | 80 ₪ |
+| `pickup` | Free | None |
+| `delivery local` | Free | None |
+| `delivery city` | ₪12 | ₪50 |
+| `delivery outer` | ₪20 | ₪80 |
 
-משלוח חינם בכל האזורים מ־150 ₪ אחרי מבצעים ולפני הקופון. ברירת המחדל היא משלוח שכונתי לכתובת השמורה. לכתובת חד־פעמית הקלידו למשל `delivery city 7 Pine St`. האזורים מדומים ונבחרים ידנית. אפשרויות המשלוח והקופון מתאפסות בסיום ההזמנה או ביציאה.
+Delivery is free from ₪150 after automatic offers and before the coupon.
+The default is local delivery to the saved address. Try `delivery city 7 Pine St`
+for a one-time address. The demo uses manually selected zones. Delivery options
+and coupons reset after checkout or exit.
 
-## הקבלות שלי
+## Start your own branch
 
-הקלידו `history` כדי לראות את ההזמנות של דנה מהחדשה לישנה. לקבלה מפורטת הקלידו `receipt 1` והחליפו את 1 במספר המתאים. תפריט מעודכן אינו משנה מחירים של הזמנות ישנות.
-
-## עבודה עם Git
-
-מתוך עותק נקי של הריפו, לפני שפותחים ענף אישי חדש של יעל, הריצו
-
-```bash
-git fetch origin
-git switch --no-track -c yael/orders origin/noam/menu
-python3 -m unittest -q
-```
-
-שמרו גיבוי אישי של מסד קיים לפני הרצה רגילה. גרסה 3 משדרגת את המסד ומשמרת נתונים ישנים. קוד מגרסה קודמת לא יוכל לפתוח אותו. אל תעלו קובצי מסד ל־Git.
+After updating `main`, choose a new branch name for your work, for example
+`git switch -c yael/orders`. Keep personal databases and backups outside Git.

@@ -4,7 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from catalog import seed_catalog, upgrade_catalog
+from catalog import seed_catalog, upgrade_catalog, upgrade_english_labels
 from pricing import COUPON, CartLine, Topping, quote
 
 
@@ -103,7 +103,7 @@ def open_database(path: Path | str) -> sqlite3.Connection:
         with db:
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 3:
+            if version > 4:
                 raise RuntimeError("This database requires a newer version of Pizza Manager.")
             legacy = version == 0 and db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'"
@@ -128,7 +128,10 @@ def open_database(path: Path | str) -> sqlite3.Connection:
                 db.execute("ALTER TABLE orders ADD COLUMN coupon_discount INTEGER NOT NULL DEFAULT 0")
                 db.execute("ALTER TABLE order_items ADD COLUMN name TEXT")
                 db.execute("CREATE INDEX customer_orders ON orders(customer_id, id)")
-                db.execute("PRAGMA user_version = 3")
+            if version < 4:
+                if version in (2, 3):
+                    upgrade_english_labels(db)
+                db.execute("PRAGMA user_version = 4")
     except Exception:
         db.close()
         raise

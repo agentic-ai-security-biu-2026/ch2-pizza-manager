@@ -8,7 +8,7 @@ CATALOG = json.loads((Path(__file__).parent / "data" / "menu.json").read_text(en
 
 def upgrade_catalog(db: sqlite3.Connection) -> None:
     # Use individual statements so the caller's transaction also covers the upgrade.
-    db.execute("ALTER TABLE menu ADD COLUMN category TEXT NOT NULL DEFAULT 'אחר'")
+    db.execute("ALTER TABLE menu ADD COLUMN category TEXT NOT NULL DEFAULT 'Other'")
     db.execute("ALTER TABLE menu ADD COLUMN portion TEXT NOT NULL DEFAULT ''")
     db.execute("ALTER TABLE menu ADD COLUMN description TEXT NOT NULL DEFAULT ''")
     db.execute("""ALTER TABLE menu ADD COLUMN can_customize INTEGER NOT NULL DEFAULT 0
@@ -47,6 +47,21 @@ def upgrade_catalog(db: sqlite3.Connection) -> None:
     for code, original in (("pizza", "Family pizza"), ("garlic", "Garlic bread"), ("cola", "Cola")):
         name = next(item["name"] for item in CATALOG["items"] if item["code"] == code)
         db.execute("UPDATE menu SET name = ? WHERE code = ? AND name = ?", (name, code, original))
+
+
+def upgrade_english_labels(db: sqlite3.Connection) -> None:
+    """Translate only exact demo labels. Keep custom names, amounts and customer data."""
+    path = Path(__file__).parent / "data" / "legacy_names.json"
+    legacy = json.loads(path.read_text(encoding="utf-8"))
+    items = [(row["name"], row["code"], legacy["items"][row["code"]])
+             for row in CATALOG["items"] if row["code"] in legacy["items"]]
+    extras = [(row["name"], row["code"], legacy["toppings"][row["code"]])
+              for row in CATALOG["toppings"] if row["code"] in legacy["toppings"]]
+    db.executemany("UPDATE menu SET name = ? WHERE code = ? AND name = ?", items)
+    db.executemany("UPDATE toppings SET name = ? WHERE code = ? AND name = ?", extras)
+    db.executemany("UPDATE order_items SET name = ? WHERE code = ? AND name = ?", items)
+    db.executemany("UPDATE order_toppings SET name = ? WHERE topping = ? AND name = ?", extras)
+    db.execute("UPDATE menu SET category = 'Other' WHERE category = ?", (legacy["other"],))
 
 
 def seed_catalog(db: sqlite3.Connection) -> None:

@@ -1,6 +1,6 @@
 # Pizza Manager database
 
-Schema version 3 has eight tables. The diagram below includes toppings.
+Schema version 4 has eight tables. The diagram below includes toppings.
 The [original overview](database-erd.svg) shows the five tables in version 1.
 
 ## Current SQLite schema
@@ -127,7 +127,7 @@ For example, two ₪60 pizzas cost ₪90 with the second pizza at half price. Re
 
 Version 2 adds menu metadata and three tables in the same transaction as
 the seed update. Custom names and prices are kept. The three original
-English default item names are translated to Hebrew. Past orders have no
+default item names are updated to the current catalog labels. Past orders have no
 topping rows. Deleting a cart line removes its toppings via a composite key.
 
 For each order line multiply the quantity by the sum of the base unit price
@@ -150,3 +150,12 @@ Existing items without a saved name display their product code.
 `get_receipt(db, customer_id, order_id)` checks the owner before loading details.
 The CLI uses Dana. A future API must derive the customer ID from an authenticated
 session. There is no network authentication or address-to-zone lookup in this demo.
+
+## English labels in version 4
+
+On first open, databases from versions 2 and 3 use `data/legacy_names.json`
+to match the previous default labels by code and name. The migration updates
+matching menu, topping and receipt labels in one transaction. Prices, discounts,
+quantities, order IDs, addresses and custom names stay intact. Individual
+user-entered text retains its original language. New databases use the English
+catalog directly. Older app versions cannot open this version of the database.

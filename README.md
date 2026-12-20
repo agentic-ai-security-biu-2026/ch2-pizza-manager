@@ -15,7 +15,7 @@ Bar-Ilan University | Red Hat | Nebius
 
 ## 📖 About the Project
 
-Pizza Bella is a fictional pizzeria with a local SQLite checkout and a Hebrew
+Pizza Bella is a fictional pizzeria with a local SQLite checkout and an English
 [menu](docs/menu.html). We plan to connect Pitzi, an ordering assistant,
 to study what its credentials can access.
 
@@ -101,6 +101,13 @@ in a controlled local environment.
 
 ## 🚀 How to Run
 
+### Update an existing checkout
+
+With a clean working tree on `main`, run `git pull --ff-only origin main`.
+Back up your local `pizzeria.db` before starting the new version. Run
+`python3 main.py` to upgrade saved menu labels and receipts to English.
+The in-memory demo and tests do not upgrade your local database.
+
 ### Team setup
 
 Clone `NoamGan123/pizza-manager` once, or run `git pull --ff-only` on a clean
@@ -142,7 +149,7 @@ The last command runs the order tests with temporary databases.
 
 ### Deals, delivery and order history
 
-[Hebrew quick start](START-HERE.md) · [Menu and offers](docs/menu.html)
+[Quick start](START-HERE.md) · [Menu and offers](docs/menu.html)
 
 Run `python3 main.py` and enter `deals` for delivery minimums and current offers.
 Use `pickup` or `delivery local`, `delivery city`, `delivery outer` with an optional
@@ -163,7 +170,7 @@ Dana's fixed customer ID. An authenticated API is still pending.
 
 ### Explore Pizza Bella
 
-Open [the Hebrew menu](docs/menu.html) locally or run `python3 main.py`.
+Open [the English menu](docs/menu.html) locally or run `python3 main.py`.
 In the checkout, type `menu`, `info bianca` or `toppings` to browse.
 Starting with an empty cart, try the following commands.
 
