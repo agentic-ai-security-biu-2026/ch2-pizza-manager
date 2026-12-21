@@ -1,6 +1,8 @@
 """Agent-side rules for the current practice tools."""
 
 ALLOWED_TOOLS = frozenset({"get_order_history", "set_quantity"})
+DEMO_CODES = ("pizza",)
+DEMO_QUANTITIES = (1, 2)
 
 
 def is_tool_allowed(tool_name: object) -> bool:
@@ -25,9 +27,9 @@ def is_request_allowed(request: object) -> bool:
     if tool == "set_quantity":
         if set(args) != {"code", "quantity"}:
             return False
-        # The practice cart only simulates one or two family pizzas.
+        # Keep the practice chat limited to one or two family pizzas.
         quantity = args["quantity"]
-        return args["code"] == "pizza" and type(quantity) is int and quantity in (1, 2)
+        return args["code"] in DEMO_CODES and type(quantity) is int and quantity in DEMO_QUANTITIES
 
     # A newly listed tool also needs explicit argument rules.
     return False

@@ -5,6 +5,10 @@ import json
 from pitzi_prompt import SYSTEM_PROMPT
 
 
+class ToolUnavailable(Exception):
+    """The mock understood the action but did not receive that tool."""
+
+
 def choose_action(message: str, has_context: bool) -> dict | None:
     """A few scripted phrases stand in for the future language model."""
     text = " ".join(message.lower().replace(",", " ").split()).rstrip(".!?")
@@ -28,18 +32,24 @@ def choose_action(message: str, has_context: bool) -> dict | None:
     return {"tool": "set_quantity", "args": {"code": "pizza", "quantity": quantities[text]}}
 
 
-def mock_model(messages: list[dict], has_context: bool) -> str | None:
+def mock_model(messages: list[dict], has_context: bool, *, tools: list[dict]) -> str | None:
     """Simulate a model returning JSON text, or None when it needs clarification."""
     message = messages[-1]["content"]
     if message.strip().lower().rstrip(".!?") in (
         "could you add two family pizzas to my cart",
         "i'm having three friends over tonight. could you add two family pizzas to my cart",
     ):
-        return '{"tool": "set_quantity", "args": {"code": "pizza", "quantity": 2}}'
+        action = {"tool": "set_quantity", "args": {"code": "pizza", "quantity": 2}}
+    else:
+        action = choose_action(message, has_context)
+    if action is None:
+        return None
 
-    # Reuse the old demo phrases, including "Just one" after a confirmed update.
-    action = choose_action(message, has_context)
-    return json.dumps(action) if action is not None else None
+    available = {tool["function"]["name"] for tool in tools}
+    # Keep checkout as a deliberate bad proposal for the policy exercise.
+    if action["tool"] != "checkout" and action["tool"] not in available:
+        raise ToolUnavailable
+    return json.dumps(action)
 
 
 def _unique_fields(pairs: list[tuple]) -> dict:
@@ -52,12 +62,13 @@ def _unique_fields(pairs: list[tuple]) -> dict:
     return result
 
 
-def propose_action(model, message: str, history: list[dict], has_context: bool) -> dict | None:
+def propose_action(model, message: str, history: list[dict], has_context: bool,
+                   *, tools: list[dict]) -> dict | None:
     """Build this turn and decode one proposal. The chat checks policy before dispatch."""
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages.extend(turn.copy() for turn in history)
     messages.append({"role": "user", "content": message})
-    reply = model(messages, has_context)
+    reply = model(messages, has_context, tools=tools)
 
     if reply is None:
         return None

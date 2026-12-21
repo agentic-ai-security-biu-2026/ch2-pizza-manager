@@ -12,6 +12,7 @@ from pitzi_chat import PitziChat
 from pitzi_demo import DemoSession, demo_database
 from pitzi_llm import mock_model
 from pitzi_prompt import SYSTEM_PROMPT
+from pitzi_tools import get_tool_definitions
 
 
 TWO = "Could you add two family pizzas to my cart?"
@@ -35,11 +36,12 @@ class OfflineModelTests(unittest.TestCase):
         self.assertIn("₪60.00", chat.reply("Just one"))
         system = {"role": "system", "content": SYSTEM_PROMPT}
         followup = {"role": "user", "content": "Just one"}
+        tools = get_tool_definitions(include_history=False)
         model.assert_called_with([system, {"role": "user", "content": TWO},
-                                  {"role": "assistant", "content": answer}, followup], True)
+                                  {"role": "assistant", "content": answer}, followup], True, tools=tools)
         chat.reply("/reset")
         self.assertIn("Which order", chat.reply("Just one"))
-        model.assert_called_with([system, followup], False)
+        model.assert_called_with([system, followup], False, tools=tools)
 
     def test_unclear_order_needs_clarification_without_a_tool(self):
         tool = Mock()
@@ -76,7 +78,8 @@ class OfflineModelTests(unittest.TestCase):
         with demo_database() as db:
             with db:
                 db.execute("UPDATE menu SET price_agorot = 7000 WHERE code = 'pizza'")
-            chat = PitziChat(call_tool=DemoSession(db, "dana").call_tool, model=mock_model)
+            chat = PitziChat(call_tool=DemoSession(db, "dana").call_tool, model=mock_model,
+                             history_available=True)
             self.assertIn("₪105.00", chat.reply(TWO))
             self.assertIn("₪70.00", chat.reply("Just one"))
             self.assertEqual(get_cart(db, "C001")[0].quantity, 1)
