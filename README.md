@@ -52,6 +52,8 @@ The chat uses scripted phrases, runs offline and cannot place orders.
 
 ## Next steps after the cart integration
 
+[Noam’s tasks](docs/README.md#noam-next) · [Yael’s tasks](docs/README.md#yael-next) · [Shared checks](docs/README.md#join-next) · [Submission plan](docs/README.md#finish-together)
+
 Start from an up-to-date `main`. The [team guide](docs/README.md#connected-cart)
 explains the integration and its three tests. All 59 tests passed locally.
 
