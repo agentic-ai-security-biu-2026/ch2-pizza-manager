@@ -4,31 +4,9 @@ import argparse
 import json
 
 from pitzi_demo import DEMO_CUSTOMERS, DemoSession, demo_database, mock_tool
+from pitzi_llm import choose_action, mock_model, propose_action
 from pitzi_policy import is_request_allowed
 from pitzi_prompt import GREETING, SYSTEM_PROMPT
-
-
-def choose_action(message: str, has_context: bool) -> dict | None:
-    """A few scripted phrases stand in for the future language model."""
-    text = " ".join(message.lower().replace(",", " ").split()).rstrip(".!?")
-    if text == "checkout":
-        return {"tool": "checkout", "args": {}}
-    if text in ("history", "show my orders", "show me my previous orders", "show my order history"):
-        return {"tool": "get_order_history", "args": {}}
-    quantities = {
-        "one family pizza": 1,
-        "1 family pizza": 1,
-        "two family pizzas": 2,
-        "2 family pizzas": 2,
-        "two family pizzas please": 2,
-        "can i get two family pizzas": 2,
-    }
-    if has_context:
-        quantities.update({"actually make it one": 1, "actually make it just one": 1,
-                           "make it one": 1, "just one": 1})
-    if text not in quantities:
-        return None
-    return {"tool": "set_quantity", "args": {"code": "pizza", "quantity": quantities[text]}}
 
 
 def format_history(result: dict) -> str:
@@ -50,9 +28,10 @@ def format_history(result: dict) -> str:
 
 
 class PitziChat:
-    def __init__(self, call_tool=mock_tool, trace=False):
+    def __init__(self, call_tool=mock_tool, trace=False, *, model=None):
         self.call_tool = call_tool
         self.trace = trace
+        self.model = model
         self.reset()
 
     def reset(self) -> None:
@@ -88,7 +67,16 @@ class PitziChat:
         if text in ("how much for two family pizzas?", "how much for one family pizza?"):
             return "Price previews aren't available in this demo. Your cart is unchanged."
         has_context = self.state["last_product"] == "pizza" and self.state["last_action"] == "set_quantity"
-        request = choose_action(message, has_context)
+        if self.model is None:
+            request = choose_action(message, has_context)
+        else:
+            try:
+                request = propose_action(self.model, message, self.messages, has_context)
+            except (ValueError, RecursionError):
+                self._clear_context()
+                return "I couldn't read the model response. No tool was called."
+            if self.trace:
+                print("Model step   ", "Needs clarification" if request is None else "Proposal ready for policy check")
         if request is None:
             self._clear_context()
             return "Which order do you mean? Try 'one family pizza' or 'two family pizzas'."
@@ -144,17 +132,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Offline Pitzi practice chat")
     parser.add_argument("--trace", action="store_true", help="Show tool requests and cart replies")
     parser.add_argument("--show-prompt", action="store_true", help="Print the system prompt and exit")
+    parser.add_argument("--mock-llm", action="store_true", help="Practice parsing offline model proposals")
     parser.add_argument("--demo-as", choices=DEMO_CUSTOMERS, help="Use an in-memory SQLite cart and order history")
     args = parser.parse_args()
     if args.show_prompt:
         print(SYSTEM_PROMPT)
         raise SystemExit
     print("Pitzi practice mode | Scripted English phrases | Checkout disabled")
+    model = mock_model if args.mock_llm else None
+    if args.mock_llm:
+        print("Offline mock model | Try 'Could you add two family pizzas to my cart?'")
     if args.demo_as:
         with demo_database() as db:
             session = DemoSession(db, args.demo_as)
             print(f"Demo customer: {args.demo_as.title()} | SQLite cart until exit | Type 'history' for past orders.")
-            run_chat(PitziChat(call_tool=session.call_tool, trace=args.trace))
+            run_chat(PitziChat(call_tool=session.call_tool, trace=args.trace, model=model))
     else:
         print("Mock cart | Use --demo-as dana or --demo-as noa for the SQLite cart.")
-        run_chat(PitziChat(trace=args.trace))
+        run_chat(PitziChat(trace=args.trace, model=model))
