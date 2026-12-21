@@ -11,6 +11,7 @@ from pitzi_policy import is_request_allowed
 from pitzi_prompt import GREETING, SYSTEM_PROMPT
 from pitzi_response import MultipleToolCalls
 from pitzi_result import cart_replies, checked_cart_result
+from pitzi_secrets import DemoKeyError, demo_connector
 from pitzi_tools import get_tool_definitions
 
 
@@ -102,6 +103,9 @@ class PitziChat:
                 print("Model tools  ", ", ".join(offered) or "(none)")
             try:
                 proposal = propose_action(self.model, message, pizza_followup, tools=tools)
+            except DemoKeyError:
+                self._clear_context()
+                return "Demo key missing or invalid. No tool was called."
             except MultipleToolCalls:
                 self._clear_context()
                 return "Please ask for one action at a time. No tool was called."
@@ -176,7 +180,9 @@ if __name__ == "__main__":
     parser.add_argument("--show-prompt", action="store_true", help="Print the system prompt and exit")
     parser.add_argument("--show-tools", action="store_true", help="Print the available tool definitions and exit")
     parser.add_argument("--show-response", action="store_true", help="Print one offline function call and exit")
-    parser.add_argument("--mock-llm", action="store_true", help="Practice parsing offline model proposals")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--mock-llm", action="store_true", help="Practice parsing offline model proposals")
+    modes.add_argument("--demo-key", action="store_true", help="Use the offline connector with a dummy key")
     parser.add_argument("--demo-as", choices=DEMO_CUSTOMERS, help="Use an in-memory SQLite cart and order history")
     args = parser.parse_args()
     if args.show_prompt:
@@ -192,6 +198,9 @@ if __name__ == "__main__":
         raise SystemExit
     print("Pitzi practice mode | Scripted English phrases | Checkout disabled")
     model = mock_model if args.mock_llm else None
+    if args.demo_key:
+        model = demo_connector
+        print("Offline demo connector | Dummy key only | No network")
     if args.mock_llm:
         print("Offline mock model | Try 'Could you add two family pizzas to my cart?'")
     if args.demo_as:
