@@ -32,7 +32,7 @@ python3 -m unittest -q
 python3 main.py --demo
 ```
 
-### Try the integrated cart on `integration/pitzi-order-tools`
+### Try the integrated cart on `main`
 
 ```bash
 python3 pitzi_chat.py --demo-as dana --trace
@@ -50,17 +50,16 @@ Without `--demo-as`, the original exercise uses fixed mock replies.
 The launcher selects a fictional identity. Authentication is still pending.
 The chat uses scripted phrases, runs offline and cannot place orders.
 
-## How we plan to build Pitzi
+## Next steps after the cart integration
 
-The [team guide](docs/README.md) walks through one order, explains MCP and
-proposes a [shared tool request and response](docs/README.md#team).
-The branches below are proposals for the first iteration.
+Start from an up-to-date `main`. The [team guide](docs/README.md#connected-cart)
+explains the integration and its three tests. All 59 tests passed locally.
 
-| Owner | Proposed branch | First check |
+| Owner | Suggested next branch | First check |
 |---|---|---|
-| Noam | `noam/pitzi-chat` | Simulate a tool response, display the returned price and ask for clarification when an order is ambiguous. |
-| Yael | `yael/order-tools` | Connect the agreed request to the checkout, verify the amount and preserve the other customer's cart. |
-| Together | Integration review | Replace the simulated response with the real tool. Verify ₪90 then ₪60 before adding explicit order confirmation. |
+| Noam | `noam/pitzi-llm` | Test simulated model proposals against the policy without provider calls. |
+| Yael | `yael/order-history` | Add `get_order_history` with empty arguments and a separate customer identity. |
+| Together | Integration review | Verify both customers and enforce permissions at the service boundary. |
 
 With each change, add a row to your section of the [work log](docs/README.md#log).
 Include the reason, files, command, observed result and open questions.
