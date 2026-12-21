@@ -4,12 +4,15 @@ import argparse
 import json
 
 from pitzi_demo import DEMO_CUSTOMERS, DemoSession, demo_database, mock_tool
+from pitzi_policy import is_request_allowed
 from pitzi_prompt import GREETING, SYSTEM_PROMPT
 
 
 def choose_action(message: str, has_context: bool) -> dict | None:
     """A few scripted phrases stand in for the future language model."""
     text = " ".join(message.lower().replace(",", " ").split()).rstrip(".!?")
+    if text == "checkout":
+        return {"tool": "checkout", "args": {}}
     if text in ("history", "show my orders", "show me my previous orders", "show my order history"):
         return {"tool": "get_order_history", "args": {}}
     quantities = {
@@ -84,15 +87,22 @@ class PitziChat:
             return GREETING
         if text in ("how much for two family pizzas?", "how much for one family pizza?"):
             return "Price previews aren't available in this demo. Your cart is unchanged."
-        if text == "checkout":
-            return "This practice chat cannot place orders."
         has_context = self.state["last_product"] == "pizza" and self.state["last_action"] == "set_quantity"
         request = choose_action(message, has_context)
         if request is None:
             self._clear_context()
             return "Which order do you mean? Try 'one family pizza' or 'two family pizzas'."
 
-        # 2. This is the connection point for Yael's tool.
+        # 2. Check the proposed action before logging its arguments or calling it.
+        if not is_request_allowed(request):
+            self._clear_context()
+            if self.trace:
+                print("Policy denied the tool request. No tool called.")
+            if isinstance(request, dict) and request.get("tool") == "checkout":
+                return "This practice chat cannot place orders."
+            return "I can't perform that action."
+
+        # 3. This is the connection point for Yael's tool.
         if self.trace:
             print("Tool request  ", json.dumps(request))
         result = self.call_tool(request)
@@ -102,7 +112,7 @@ class PitziChat:
         if self.trace:
             print("Tool response ", json.dumps(result))
 
-        # 3. Only report a change confirmed by the tool.
+        # 4. Only report a change confirmed by the tool.
         amount = result.get("total_agorot")
         quantity = request["args"]["quantity"]
         if (result.get("ok") is not True or result.get("code") != "pizza"
