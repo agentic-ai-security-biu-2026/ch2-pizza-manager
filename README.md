@@ -32,7 +32,7 @@ python3 -m unittest -q
 python3 main.py --demo
 ```
 
-### Try Pitzi on `noam/pitzi-chat`
+### Try the integrated cart on `integration/pitzi-order-tools`
 
 ```bash
 python3 pitzi_chat.py --demo-as dana --trace
@@ -43,9 +43,12 @@ the same command with `--demo-as noa`. Both send `get_order_history` with
 empty arguments. Dana sees order #1 for ₪60 and Noa sees order #2 for ₪90.
 The demo creates both orders in memory and leaves `pizzeria.db` alone.
 
-The launcher picks a fictional identity for practice. Real authentication
-is still pending. The chat recognizes scripted phrases and simulates cart
-updates. It has no model connection and cannot place orders.
+Type `Two family pizzas` and then `Just one`. With `--demo-as`, the chat
+calls Yael's `run_tool` to update a temporary SQLite cart and return the
+checkout's calculated total. The cart survives `/reset` until you exit.
+Without `--demo-as`, the original exercise uses fixed mock replies.
+The launcher selects a fictional identity. Authentication is still pending.
+The chat uses scripted phrases, runs offline and cannot place orders.
 
 ## How we plan to build Pitzi
 

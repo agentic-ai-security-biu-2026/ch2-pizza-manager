@@ -49,6 +49,42 @@ class OrderHistoryTests(unittest.TestCase):
             self.assertEqual(chat.reply("history"), "You have no previous orders.")
 
 
+class ConnectedCartTests(unittest.TestCase):
+    def test_two_then_one_updates_only_dana_and_preserves_history(self):
+        with demo_database() as db:
+            dana = PitziChat(call_tool=DemoSession(db, "dana").call_tool)
+            noa = PitziChat(call_tool=DemoSession(db, "noa").call_tool)
+            noa.reply("Two family pizzas")
+            for message, quantity, total in [("Two family pizzas", 2, "₪90.00"),
+                                             ("Just one", 1, "₪60.00")]:
+                self.assertIn(total, dana.reply(message))
+                self.assertEqual(get_cart(db, "C001")[0].quantity, quantity)
+                self.assertEqual(get_cart(db, "C002")[0].quantity, 2)
+            self.assertIn("cannot place orders", dana.reply("checkout"))
+            dana.reply("/reset")
+            self.assertEqual(get_cart(db, "C001")[0].quantity, 1)
+            self.assertEqual(dana.reply("history"), "Order #1 — ₪60.00")
+            self.assertEqual(noa.reply("history"), "Order #2 — ₪90.00")
+
+    def test_db_price_change_reaches_chat_instead_of_fixed_mock_total(self):
+        with demo_database() as db:
+            with db:
+                db.execute("UPDATE menu SET price_agorot = 7000 WHERE code = 'pizza'")
+            chat = PitziChat(call_tool=DemoSession(db, "dana").call_tool)
+            self.assertIn("₪105.00", chat.reply("Two family pizzas"))
+            self.assertEqual(chat.reply("history"), "Order #1 — ₪60.00")
+
+    def test_customer_or_price_in_request_cannot_change_either_cart(self):
+        with demo_database() as db:
+            session = DemoSession(db, "dana")
+            for extra in ({"customer_id": "C002"}, {"total_agorot": 1}):
+                args = {"code": "pizza", "quantity": 2, **extra}
+                result = session.call_tool({"tool": "set_quantity", "args": args})
+                self.assertFalse(result["ok"])
+            self.assertEqual(get_cart(db, "C001"), [])
+            self.assertEqual(get_cart(db, "C002"), [])
+
+
 class PitziChatTests(unittest.TestCase):
     def test_prompt_preview_exits_without_starting_chat(self):
         script = Path(__file__).with_name("pitzi_chat.py")

@@ -141,19 +141,20 @@ def run_chat(chat: PitziChat) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Pitzi practice chat with a simulated cart")
-    parser.add_argument("--trace", action="store_true", help="Show tool requests and simulated cart replies")
+    parser = argparse.ArgumentParser(description="Offline Pitzi practice chat")
+    parser.add_argument("--trace", action="store_true", help="Show tool requests and cart replies")
     parser.add_argument("--show-prompt", action="store_true", help="Print the system prompt and exit")
-    parser.add_argument("--demo-as", choices=DEMO_CUSTOMERS, help="Use a fictional order history")
+    parser.add_argument("--demo-as", choices=DEMO_CUSTOMERS, help="Use an in-memory SQLite cart and order history")
     args = parser.parse_args()
     if args.show_prompt:
         print(SYSTEM_PROMPT)
         raise SystemExit
-    print("Pitzi practice mode | Scripted English phrases | No real cart or orders")
+    print("Pitzi practice mode | Scripted English phrases | Checkout disabled")
     if args.demo_as:
         with demo_database() as db:
             session = DemoSession(db, args.demo_as)
-            print(f"Demo customer: {args.demo_as.title()} | Type 'history' to see past orders.")
+            print(f"Demo customer: {args.demo_as.title()} | SQLite cart until exit | Type 'history' for past orders.")
             run_chat(PitziChat(call_tool=session.call_tool, trace=args.trace))
     else:
+        print("Mock cart | Use --demo-as dana or --demo-as noa for the SQLite cart.")
         run_chat(PitziChat(trace=args.trace))

@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from sqlite3 import Connection
 
+from order_tools import run_tool
 from orders import checkout, open_database, order_history, set_quantity
 
 
@@ -50,4 +51,8 @@ class DemoSession:
             if request != {"tool": "get_order_history", "args": {}}:
                 return {"ok": False}
             return self.get_order_history()
-        return mock_tool(request)
+        if request.get("tool") == "set_quantity":
+            # The launcher supplies the demo identity separately from Pitzi's request.
+            customer_id = DEMO_CUSTOMERS[self.customer]
+            return run_tool(self.db, customer_id, request)
+        return {"ok": False, "error": "unknown_tool"}
