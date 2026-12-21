@@ -29,20 +29,21 @@ class OfflineModelTests(unittest.TestCase):
         tool.assert_called_once_with({"tool": "set_quantity",
                                       "args": {"code": "pizza", "quantity": 2}})
 
-    def test_prompt_history_current_turn_and_reset(self):
+    def test_prompt_current_turn_followup_and_reset(self):
         model = Mock(wraps=mock_model)
         chat = PitziChat(model=model)
-        answer = chat.reply(TWO)
+        self.assertIn("₪90.00", chat.reply(TWO))
         self.assertIn("₪60.00", chat.reply("Just one"))
         system = {"role": "system", "content": SYSTEM_PROMPT}
         followup = {"role": "user", "content": "Just one"}
         tools = get_tool_definitions(include_history=False)
-        expected = [system, {"role": "user", "content": TWO},
-                    {"role": "assistant", "content": answer}, followup]
+        expected = [system, followup]
         self.assertEqual(model.call_count, 4)
         self.assertEqual(model.call_args_list[-2], call(expected, True, tools=tools))
         final_messages = model.call_args.args[0]
-        self.assertEqual(final_messages[:-2], expected)
+        self.assertEqual(final_messages[1], {"role": "user", "content": "Summarize this cart update."})
+        self.assertNotIn(followup, final_messages)
+        self.assertIs(model.call_args.args[1], False)
         self.assertEqual([m["role"] for m in final_messages[-2:]], ["assistant", "tool"])
         self.assertEqual(model.call_args.kwargs["tools"], [])
         chat.reply("/reset")

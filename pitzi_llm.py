@@ -2,7 +2,7 @@
 
 import json
 
-from pitzi_prompt import SYSTEM_PROMPT
+from pitzi_context import PIZZA_FOLLOWUPS, action_messages, normalized_text, reply_messages
 from pitzi_response import ToolCall, parse_completion
 from pitzi_result import cart_replies
 
@@ -13,7 +13,7 @@ class ToolUnavailable(Exception):
 
 def choose_action(message: str, has_context: bool) -> dict | None:
     """A few scripted phrases stand in for the future language model."""
-    text = " ".join(message.lower().replace(",", " ").split()).rstrip(".!?")
+    text = normalized_text(message)
     if text == "checkout":
         return {"tool": "checkout", "args": {}}
     if text in ("history", "show my orders", "show me my previous orders", "show my order history"):
@@ -26,9 +26,8 @@ def choose_action(message: str, has_context: bool) -> dict | None:
         "two family pizzas please": 2,
         "can i get two family pizzas": 2,
     }
-    if has_context:
-        quantities.update({"actually make it one": 1, "actually make it just one": 1,
-                           "make it one": 1, "just one": 1})
+    if has_context and text in PIZZA_FOLLOWUPS:
+        quantities[text] = 1
     if text not in quantities:
         return None
     return {"tool": "set_quantity", "args": {"code": "pizza", "quantity": quantities[text]}}
@@ -96,26 +95,15 @@ def mock_model(messages: list[dict], has_context: bool, *, tools: list[dict]) ->
     return mock_completion(action)
 
 
-def turn_messages(message: str, history: list[dict]) -> list[dict]:
-    """Build a fresh copy so internal tool messages stay out of the visible chat."""
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-    messages.extend(turn.copy() for turn in history)
-    messages.append({"role": "user", "content": message})
-    return messages
-
-
-def propose_action(model, message: str, history: list[dict], has_context: bool,
-                   *, tools: list[dict]) -> ToolCall | str:
+def propose_action(model, message: str, pizza_followup: bool, *, tools: list[dict]) -> ToolCall | str:
     """Build this turn and decode one proposal. The chat checks policy before dispatch."""
-    messages = turn_messages(message, history)
-    reply = model(messages, has_context, tools=tools)
+    reply = model(action_messages(message), pizza_followup, tools=tools)
     return parse_completion(reply)
 
 
-def finish_cart_reply(model, message: str, history: list[dict], call: ToolCall,
-                      result: dict, *, trace: bool = False) -> str:
+def finish_cart_reply(model, call: ToolCall, result: dict, *, trace: bool = False) -> str:
     """Ask for wording once. The cart operation has already happened."""
-    messages = turn_messages(message, history)
+    messages = reply_messages()
     # Rebuild only the approved call, without any untrusted assistant commentary.
     messages.append({
         "role": "assistant",
@@ -132,6 +120,7 @@ def finish_cart_reply(model, message: str, history: list[dict], call: ToolCall,
         "content": json.dumps(result),
     })
     if trace:
+        print("Model context  Fixed instructions + approved call + checked result")
         print("Model input   ", json.dumps(messages[-2:]))
 
     allowed = cart_replies(result)

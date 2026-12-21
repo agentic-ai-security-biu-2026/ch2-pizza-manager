@@ -3,6 +3,7 @@
 import argparse
 import json
 
+from pitzi_context import is_pizza_followup
 from pitzi_demo import DEMO_CUSTOMERS, DemoSession, demo_database, mock_tool
 from pitzi_llm import ToolUnavailable, choose_action, finish_cart_reply, mock_model, propose_action
 from pitzi_policy import is_request_allowed
@@ -67,21 +68,23 @@ class PitziChat:
         # 1. Choose an action. If the message is unclear, leave the cart alone.
         text = message.strip().lower()
         if text in ("hi", "hello", "ciao"):
+            self._clear_context()
             return GREETING
         if text.startswith(("how much ", "what is the price of ", "what's the price of ")):
             self._clear_context()
             return "Price previews aren't available in this demo. Your cart is unchanged."
-        has_context = self.state["last_product"] == "pizza" and self.state["last_action"] == "set_quantity"
+        pizza_followup = is_pizza_followup(message, self.state)
         offered = None
         if self.model is None:
-            request = choose_action(message, has_context)
+            request = choose_action(message, pizza_followup)
         else:
             tools = get_tool_definitions(include_history=self.history_available)
             offered = [tool["function"]["name"] for tool in tools]
             if self.trace:
+                print("Model context  Current request only | pizza follow-up:", pizza_followup)
                 print("Model tools  ", ", ".join(offered) or "(none)")
             try:
-                proposal = propose_action(self.model, message, self.messages, has_context, tools=tools)
+                proposal = propose_action(self.model, message, pizza_followup, tools=tools)
             except MultipleToolCalls:
                 self._clear_context()
                 return "Please ask for one action at a time. No tool was called."
@@ -133,7 +136,7 @@ class PitziChat:
         # 5. A second model turn can only suggest wording, never run another tool.
         if self.model is None:
             return cart_replies(result)[0]
-        return finish_cart_reply(self.model, message, self.messages, proposal, result, trace=self.trace)
+        return finish_cart_reply(self.model, proposal, result, trace=self.trace)
 
 
 def run_chat(chat: PitziChat) -> None:
