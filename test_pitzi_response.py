@@ -56,7 +56,7 @@ class ResponseTests(unittest.TestCase):
         self.assertEqual(parse_completion(response), text)
         tool = Mock()
         chat = PitziChat(call_tool=tool, model=Mock(return_value=response))
-        self.assertEqual(chat.reply("Hello there"), text)
+        self.assertEqual(chat.reply("Some pizza please"), text)
         tool.assert_not_called()
 
     def test_multiple_calls_never_execute_the_first(self):
@@ -67,7 +67,7 @@ class ResponseTests(unittest.TestCase):
             parse_completion(response)
         tool = Mock()
         chat = PitziChat(call_tool=tool, model=Mock(return_value=response))
-        self.assertIn("one action", chat.reply("Two actions"))
+        self.assertIn("one action", chat.reply("Two family pizzas and show my orders"))
         tool.assert_not_called()
 
     def test_ambiguous_or_incomplete_choices(self):

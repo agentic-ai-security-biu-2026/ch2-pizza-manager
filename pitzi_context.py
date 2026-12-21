@@ -1,13 +1,7 @@
 """Build the two offline model inputs without access to the chat transcript."""
 
+from pitzi_pii import PIZZA_FOLLOWUPS, SAFE_REQUESTS, normalized_text
 from pitzi_prompt import SYSTEM_PROMPT
-
-
-PIZZA_FOLLOWUPS = ("actually make it one", "actually make it just one", "make it one", "just one")
-
-
-def normalized_text(message: str) -> str:
-    return " ".join(message.lower().replace(",", " ").split()).rstrip(".!?")
 
 
 def is_pizza_followup(message: str, state: dict) -> bool:
@@ -18,7 +12,9 @@ def is_pizza_followup(message: str, state: dict) -> bool:
 
 
 def action_messages(message: str) -> list[dict]:
-    """First round. Only the current request needs interpretation."""
+    """Reject free text even if a caller bypasses the chat input gate."""
+    if message not in SAFE_REQUESTS:
+        raise ValueError("Expected a filtered demo request")
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": message},

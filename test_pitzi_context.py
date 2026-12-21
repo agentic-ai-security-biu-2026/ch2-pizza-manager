@@ -22,9 +22,11 @@ class ModelContextTests(unittest.TestCase):
             self.assertIn("₪90.00", chat.reply("Two family pizzas"))
             self.assertEqual(model.call_count, 2)
             transcript = chat.reply("/messages")
-            for value in ("local-only-42", "Order #1", "₪60.00"):
+            self.assertNotIn("local-only-42", transcript)
+            for value in ("Order #1", "₪60.00"):
                 self.assertIn(value, transcript)
-                for invocation in model.call_args_list:
+            for invocation in model.call_args_list:
+                for value in ("local-only-42", "Order #1", "₪60.00"):
                     self.assertNotIn(value, repr(invocation))
 
     def test_different_customers_same_request_and_result_give_identical_model_inputs(self):
@@ -55,7 +57,8 @@ class ModelContextTests(unittest.TestCase):
         self.assertNotIn("three friends", repr(model.call_args_list))
         self.assertNotIn(answer, repr(model.call_args_list))
         self.assertNotIn("Actually, make it just one!", repr(second))
-        self.assertIn(previous, chat.reply("/messages"))
+        self.assertNotIn("three friends", chat.reply("/messages"))
+        self.assertIn("Could you add two family pizzas to my cart?", chat.reply("/messages"))
 
     def test_unrelated_turn_gets_no_hint_and_clears_the_last_product(self):
         for text in ("hello", "history", "checkout", "Some pizza please", "How much for a pizza?"):
@@ -71,7 +74,7 @@ class ModelContextTests(unittest.TestCase):
                     self.assertIs(invocation.args[1], False)
                 tool.assert_called_once()
 
-    def test_private_current_text_stays_out_of_reply_round_and_trace(self):
+    def test_private_current_text_stays_out_of_both_rounds_and_trace(self):
         text = "I'm having three friends over tonight. Could you add two family pizzas to my cart?"
         model = Mock(wraps=mock_model)
         chat = PitziChat(model=model, trace=True)
@@ -79,7 +82,7 @@ class ModelContextTests(unittest.TestCase):
         with redirect_stdout(output):
             chat.reply(text)
         first, second = model.call_args_list
-        self.assertEqual(first.args[0][-1]["content"], text)
+        self.assertEqual(first.args[0][-1]["content"], "Could you add two family pizzas to my cart?")
         self.assertNotIn("three friends", repr(second))
         self.assertNotIn("three friends", output.getvalue())
 

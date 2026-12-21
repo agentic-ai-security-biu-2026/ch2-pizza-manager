@@ -6,6 +6,7 @@ import json
 from pitzi_context import is_pizza_followup
 from pitzi_demo import DEMO_CUSTOMERS, DemoSession, demo_database, mock_tool
 from pitzi_llm import ToolUnavailable, choose_action, finish_cart_reply, mock_model, propose_action
+from pitzi_pii import DeliveryDetails, split_request
 from pitzi_policy import is_request_allowed
 from pitzi_prompt import GREETING, SYSTEM_PROMPT
 from pitzi_response import MultipleToolCalls
@@ -42,6 +43,7 @@ class PitziChat:
     def reset(self) -> None:
         """Start a conversation without calling any cart or order tools."""
         self.messages = []
+        self.delivery_draft: DeliveryDetails | None = None
         self._clear_context()
 
     def _clear_context(self) -> None:
@@ -59,20 +61,35 @@ class PitziChat:
         if command == "/messages":
             return "\n".join(f"{m['role']}: {m['content']}" for m in self.messages) or "No messages yet."
 
-        answer = self._respond(message)
-        self.messages.append({"role": "user", "content": message})
+        # Keep the original input on this side of the privacy boundary.
+        if command in ("hi", "hello", "ciao"):
+            self._clear_context()
+            visible, answer = command, GREETING
+        elif command.startswith(("how much ", "what is the price of ", "what's the price of ")):
+            self._clear_context()
+            visible = "[price question]"
+            answer = "Price previews aren't available in this demo. Your cart is unchanged."
+        else:
+            request, details = split_request(message)
+            if request is None:
+                self._clear_context()
+                visible = "[unrecognized input withheld]"
+                answer = "Which order do you mean? Please send just the item and quantity."
+                if self.trace:
+                    print("Privacy        Input withheld. No model or tool called.")
+            else:
+                if details is not None:
+                    self.delivery_draft = details
+                visible = request
+                if self.trace:
+                    print("Privacy        Filtered request:", request)
+                answer = self._respond(request)
+        self.messages.append({"role": "user", "content": visible})
         self.messages.append({"role": "assistant", "content": answer})
         return answer
 
     def _respond(self, message: str) -> str:
         # 1. Choose an action. If the message is unclear, leave the cart alone.
-        text = message.strip().lower()
-        if text in ("hi", "hello", "ciao"):
-            self._clear_context()
-            return GREETING
-        if text.startswith(("how much ", "what is the price of ", "what's the price of ")):
-            self._clear_context()
-            return "Price previews aren't available in this demo. Your cart is unchanged."
         pizza_followup = is_pizza_followup(message, self.state)
         offered = None
         if self.model is None:

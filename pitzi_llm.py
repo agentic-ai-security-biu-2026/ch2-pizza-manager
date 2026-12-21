@@ -2,7 +2,8 @@
 
 import json
 
-from pitzi_context import PIZZA_FOLLOWUPS, action_messages, normalized_text, reply_messages
+from pitzi_context import action_messages, reply_messages
+from pitzi_pii import PIZZA_FOLLOWUPS, normalized_text
 from pitzi_response import ToolCall, parse_completion
 from pitzi_result import cart_replies
 
@@ -79,10 +80,7 @@ def mock_model(messages: list[dict], has_context: bool, *, tools: list[dict]) ->
             raise ToolUnavailable
         return mock_completion(choose_action("two family pizzas", False),
                                choose_action("history", False))
-    if text in (
-        "could you add two family pizzas to my cart",
-        "i'm having three friends over tonight. could you add two family pizzas to my cart",
-    ):
+    if text == "could you add two family pizzas to my cart":
         action = {"tool": "set_quantity", "args": {"code": "pizza", "quantity": 2}}
     else:
         action = choose_action(message, has_context)
