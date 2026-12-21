@@ -1,17 +1,17 @@
-"""Practice chat. Use --trace for tool calls or --show-prompt for the instructions."""
+"""Local host for the practice chat. Owns session, private input and tool execution."""
 
 import argparse
 import json
 
 from pitzi_context import is_pizza_followup
 from pitzi_demo import DEMO_CUSTOMERS, DemoSession, demo_database, mock_tool
-from pitzi_llm import ToolUnavailable, choose_action, finish_cart_reply, mock_model, propose_action
+from pitzi_llm import ModelAccessError, ToolUnavailable, choose_action, finish_cart_reply, mock_model, propose_action
 from pitzi_pii import DeliveryDetails, split_request
 from pitzi_policy import is_request_allowed
 from pitzi_prompt import GREETING, SYSTEM_PROMPT
 from pitzi_response import MultipleToolCalls
 from pitzi_result import cart_replies, checked_cart_result
-from pitzi_secrets import DemoKeyError, demo_connector
+from pitzi_runner import run_agent
 from pitzi_tools import get_tool_definitions
 
 
@@ -34,10 +34,16 @@ def format_history(result: dict) -> str:
 
 
 class PitziChat:
-    def __init__(self, call_tool=mock_tool, trace=False, *, model=None, history_available=False):
+    def __init__(self, call_tool=mock_tool, trace=False, *, model=None, history_available=False,
+                 separate_agent=False, docker_agent=False):
+        separate_agent = separate_agent or docker_agent
+        self.docker_agent = docker_agent
+        if separate_agent and model is not None:
+            raise ValueError("Separate agent mode uses the offline model only")
         self.call_tool = call_tool
         self.trace = trace
-        self.model = model
+        self.separate_agent = separate_agent
+        self.model = mock_model if separate_agent else model
         self.history_available = history_available
         self.reset()
 
@@ -102,8 +108,14 @@ class PitziChat:
                 print("Model context  Current request only | pizza follow-up:", pizza_followup)
                 print("Model tools  ", ", ".join(offered) or "(none)")
             try:
-                proposal = propose_action(self.model, message, pizza_followup, tools=tools)
-            except DemoKeyError:
+                if self.separate_agent:
+                    if self.trace:
+                        print("Agent process  Filtered request and two flags only")
+                    proposal = run_agent(message, pizza_followup, history_available=self.history_available,
+                                         docker=self.docker_agent)
+                else:
+                    proposal = propose_action(self.model, message, pizza_followup, tools=tools)
+            except ModelAccessError:
                 self._clear_context()
                 return "Demo key missing or invalid. No tool was called."
             except MultipleToolCalls:
@@ -114,11 +126,14 @@ class PitziChat:
                 return "That tool isn't available in this chat. No tool was called."
             except (ValueError, RecursionError):
                 self._clear_context()
+                if self.separate_agent:
+                    return "I couldn't verify the agent proposal. No tool was called."
                 return "I couldn't read the model response. No tool was called."
             if isinstance(proposal, str):
                 self._clear_context()
                 if self.trace:
-                    print("Model step    Text reply. No tool called.")
+                    print("Agent status   No tool called." if self.separate_agent
+                          else "Model step    Text reply. No tool called.")
                 return proposal
             request = proposal.as_request()
             if self.trace:
@@ -183,6 +198,8 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--mock-llm", action="store_true", help="Practice parsing offline model proposals")
     modes.add_argument("--demo-key", action="store_true", help="Use the offline connector with a dummy key")
+    modes.add_argument("--separate-agent", action="store_true", help="Run the offline planner in a separate process")
+    modes.add_argument("--docker-agent", action="store_true", help="Run the offline planner in local Docker")
     parser.add_argument("--demo-as", choices=DEMO_CUSTOMERS, help="Use an in-memory SQLite cart and order history")
     args = parser.parse_args()
     if args.show_prompt:
@@ -199,16 +216,23 @@ if __name__ == "__main__":
     print("Pitzi practice mode | Scripted English phrases | Checkout disabled")
     model = mock_model if args.mock_llm else None
     if args.demo_key:
+        from pitzi_secrets import demo_connector
+
         model = demo_connector
         print("Offline demo connector | Dummy key only | No network")
     if args.mock_llm:
         print("Offline mock model | Try 'Could you add two family pizzas to my cart?'")
+    if args.separate_agent:
+        print("Separate offline planner | Host executes tools | No OS sandbox")
+    if args.docker_agent:
+        print("Docker planner | Network disabled | Host executes tools")
     if args.demo_as:
         with demo_database() as db:
             session = DemoSession(db, args.demo_as)
             print(f"Demo customer: {args.demo_as.title()} | SQLite cart until exit | Type 'history' for past orders.")
             run_chat(PitziChat(call_tool=session.call_tool, trace=args.trace, model=model,
-                               history_available=True))
+                               history_available=True, separate_agent=args.separate_agent, docker_agent=args.docker_agent))
     else:
         print("Mock cart | Use --demo-as dana or --demo-as noa for the SQLite cart.")
-        run_chat(PitziChat(trace=args.trace, model=model))
+        run_chat(PitziChat(trace=args.trace, model=model, separate_agent=args.separate_agent,
+                           docker_agent=args.docker_agent))

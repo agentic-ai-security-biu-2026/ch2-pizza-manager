@@ -32,7 +32,7 @@ def _reject_constant(value: str):
     raise ValueError("Invalid JSON number")
 
 
-def _load_object(text: str) -> dict:
+def load_object(text: str) -> dict:
     if not isinstance(text, str):
         raise ValueError("Expected JSON text")
     value = json.loads(text, object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
@@ -45,7 +45,7 @@ def parse_completion(response: dict | str) -> ToolCall | str:
     """Return assistant text or one proposal. Authorization happens in the chat."""
     # 1. A complete response must contain one finished assistant message.
     if isinstance(response, str):
-        response = _load_object(response)
+        response = load_object(response)
     if not isinstance(response, dict):
         raise ValueError("Expected a chat completion")
     choices = response.get("choices")
@@ -86,4 +86,4 @@ def parse_completion(response: dict | str) -> ToolCall | str:
     name = function.get("name")
     if not isinstance(call_id, str) or not call_id.strip() or not isinstance(name, str) or not name.strip():
         raise ValueError("Missing call ID or function name")
-    return ToolCall(call_id, name, _load_object(function.get("arguments")))
+    return ToolCall(call_id, name, load_object(function.get("arguments")))

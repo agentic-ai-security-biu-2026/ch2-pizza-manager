@@ -8,6 +8,10 @@ from pitzi_response import ToolCall, parse_completion
 from pitzi_result import cart_replies
 
 
+class ModelAccessError(ValueError):
+    """The host connector could not authorize a model call."""
+
+
 class ToolUnavailable(Exception):
     """The mock understood the action but did not receive that tool."""
 

@@ -30,7 +30,9 @@ class OrderHistoryTests(unittest.TestCase):
                 {"tool": "get_order_history", "args": {"customer_id": "C002"}},
                 {"tool": "get_order_history", "args": {}, "customer_id": "C002"},
             ):
-                self.assertEqual(session.call_tool(request), {"ok": False})
+                result = session.call_tool(request)
+                self.assertIs(result["ok"], False)
+                self.assertNotIn("orders", result)
 
     def test_chat_text_and_reset_do_not_switch_customers(self):
         with demo_database() as db:

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pizza Bella · Chat with Pitzi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fcf4df;color:#213d33;font:16px system-ui,sans-serif}
+body:before{content:"";display:block;height:24px;background:repeating-linear-gradient(90deg,#b73721 0 40px,#fff5df 40px 80px);border-bottom:3px solid #793325}
+main{max-width:1010px;margin:auto;padding:0 24px 32px}header,.line,form,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:28px 0}h1,h2,p{margin:0}h1{font:bold italic clamp(32px,5vw,56px) Georgia;color:#b73721;letter-spacing:-2px}
+small{font:700 11px system-ui;letter-spacing:1.5px;text-transform:uppercase}
+section{display:grid;grid-template-columns:1.9fr 1fr;gap:24px;align-items:start}
+article,aside{border-radius:24px;border:1px solid #ded4b9;overflow:hidden;background:#fffdf5;box-shadow:0 7px 0 #eee1c5}
+.top{background:#10533f;color:#fff9e9;padding:18px 22px}h2{font:italic bold 29px Georgia}.top p{font-size:13px;margin-top:4px;color:#d5ebdf}
+button,input{font:inherit;color:inherit;border:0}button{font-weight:650;cursor:pointer;border-radius:25px;background:#fff4de;padding:11px 15px;font-size:14px;border:1px solid #dbc9a8}
+button:hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:wait}.top button{background:transparent;border-color:#89b6a6}
+#log{height:clamp(235px,39vh,440px);overflow:auto;padding:22px;background:radial-gradient(#eee8d9 1px,transparent 1px) 0 0/16px 16px}
+.bubble{width:fit-content;max-width:84%;padding:13px 17px;margin:0 0 12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:18px 18px 18px 3px;background:#f2e8d0}
+.user{margin-left:auto;color:white;background:#185d49;border-radius:18px 18px 3px 18px}
+nav{justify-content:flex-start;gap:7px;flex-wrap:wrap;padding:12px 18px}nav button{background:#fffdf5;color:#98401e;padding:9px 12px}
+form{margin:0 18px 18px;border:1px solid #d6c8aa;border-radius:32px;padding:6px;background:white}
+input{min-width:0;flex:1;padding:8px 12px;background:transparent}form button{background:#bc3923;color:white;border:0;padding:12px 20px}
+.poster{background:#ffc254;color:#882d1d;text-align:center;padding:22px 12px 18px}.poster svg{display:block;width:170px;max-width:70%;margin:4px auto;filter:drop-shadow(2px 6px 0 #bc552737)}
+.receipt{padding:24px}.receipt p{font-size:14px;margin:12px 0}.sum{border-top:2px dashed #cfc4a9;padding:15px 0;font:bold 23px Georgia}
+#deal{color:#15704b}footer{font-size:13px;text-align:center;margin-top:22px;color:#55665a}
+@media(max-width:720px){section{grid-template-columns:1fr;gap:15px}main{padding:0 12px 18px}header{padding:13px 4px}header small{font-size:9px}.poster{display:none}.receipt{padding:15px}.sum{padding:10px 0}.top{padding:12px 16px}nav{padding:10px}nav button{font-size:12px}#log{height:32vh;padding:14px}}
+</style>
+<main>
+<header><h1>Pizza Bella</h1><small>Trattoria · Table 01</small></header>
+<section>
+<article>
+<div class="line top"><div><h2>Pitzi</h2><p>Pizza Bella’s ordering assistant</p></div><button id="reset" title="Clear the chat and keep your cart">New chat</button></div>
+<div id="log" role="log" aria-live="polite"></div>
+<nav aria-label="Quick requests"><button>One family pizza</button><button>Two family pizzas</button><button data-text="history">My orders</button><button data-text="checkout">Checkout</button></nav>
+<form><input id="msg" aria-label="Message Pitzi" maxlength="1000" placeholder="Try “Two family pizzas”" autocomplete="off" required><button>Send ↑</button></form>
+</article>
+<aside>
+<div class="poster"><small>La specialità della casa</small>
+<svg viewBox="0 0 200 200" aria-hidden="true">
+<circle cx="100" cy="100" r="95" fill="#e09238" stroke="#8e381f" stroke-width="3"/>
+<circle cx="100" cy="100" r="83" fill="#d33d21"/>
+<path fill="#ffe99a" d="M31 77Q53 15 100 28T173 89Q175 165 117 172T36 137Q18 116 31 77"/>
+<g fill="#fff9dc"><circle cx="73" cy="58" r="19"/><circle cx="132" cy="82" r="22"/><circle cx="61" cy="126" r="20"/><circle cx="112" cy="140" r="18"/></g>
+<g fill="#ce4124" stroke="#a33019" stroke-width="2"><circle cx="49" cy="87" r="13"/><circle cx="108" cy="53" r="13"/><circle cx="143" cy="124" r="13"/><circle cx="83" cy="147" r="12"/><circle cx="90" cy="96" r="15"/></g>
+<g fill="#197444"><path id="leaf" d="M0 0Q-6-26 22-25Q25-3 0 0" transform="translate(73 118) rotate(165)"/><path d="M105 116Q93 91 125 91Q129 117 105 116M122 60Q119 36 145 51Q146 75 122 60M50 75Q44 52 67 55Q76 78 50 75M108 144Q127 131 132 153Q113 167 108 144"/></g>
+<path d="M20 99H180M100 20V180M44 44L156 156M44 156L156 44" stroke="#913717" stroke-width="2" opacity=".38"/>
+</svg>
+<h2>Family pizza</h2><p>Second pizza half price</p></div>
+<div class="receipt"><small>Your cart · Dana</small><p id="items"></p><p id="deal"></p><div class="line sum"><span>Total</span><span id="total">—</span></div><small>Practice only · Ordering off</small></div>
+</aside></section>
+<footer id="status">Connecting to the kitchen…</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),log=$('log'),form=document.querySelector('form');
+function bubble(text,role){const p=document.createElement('p');p.className='bubble '+role;p.textContent=text;log.append(p);log.scrollTop=log.scrollHeight}
+const money=n=>'₪'+(n/100).toFixed(2);
+let busy=false;
+async function send(message){
+ if(busy)return;
+ busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ $('status').textContent='Un momento…';
+ try{
+ const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(message)});
+ if(!r.ok)throw Error();
+ const state=await r.json();
+ log.replaceChildren();
+ bubble("Ciao, Dana! I’m Pitzi. 🍕 How many family pizzas would you like?",'assistant');
+ for(const m of state.messages)bubble(m.content,m.role);
+ $('items').textContent=state.quantity ? state.quantity+' × Family pizza':'Your cart is empty';
+ $('deal').textContent=state.discount ? 'Family deal · You saved '+money(state.discount):'';
+ $('total').textContent=money(state.total);
+ $('status').textContent=(state.docker?'Docker · Offline planner':'Local process · Offline planner')+'  ·  Demo data only  ·  New chat keeps your cart';
+ }catch{ $('status').textContent='Kitchen connection interrupted. Refresh to check the cart.' }
+ finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+form.onsubmit=e=>{e.preventDefault();if(busy)return;const t=$('msg').value.trim();if(t){$('msg').value='';send(t)}};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>send(b.dataset.text||b.textContent));
+$('reset').onclick=()=>send('/reset');
+send('');
+</script></html>

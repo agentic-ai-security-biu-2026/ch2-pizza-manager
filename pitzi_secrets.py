@@ -5,7 +5,7 @@ import re
 import secrets
 from pathlib import Path
 
-from pitzi_llm import mock_model
+from pitzi_llm import ModelAccessError, mock_model
 
 
 DEMO_VARIABLE = "PITZI_DEMO_API_KEY"
@@ -13,7 +13,7 @@ DEMO_FILE = Path(__file__).with_name(".env.pitzi-demo")
 DEMO_FORMAT = re.compile(r"pitzi-demo-[0-9a-f]{32}")
 
 
-class DemoKeyError(ValueError):
+class DemoKeyError(ModelAccessError):
     """A fixed error message prevents accidental disclosure of the supplied value."""
 
     def __init__(self):
