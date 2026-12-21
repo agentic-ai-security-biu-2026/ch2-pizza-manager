@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from orders import get_cart
 from pitzi_chat import PitziChat
@@ -37,8 +37,14 @@ class OfflineModelTests(unittest.TestCase):
         system = {"role": "system", "content": SYSTEM_PROMPT}
         followup = {"role": "user", "content": "Just one"}
         tools = get_tool_definitions(include_history=False)
-        model.assert_called_with([system, {"role": "user", "content": TWO},
-                                  {"role": "assistant", "content": answer}, followup], True, tools=tools)
+        expected = [system, {"role": "user", "content": TWO},
+                    {"role": "assistant", "content": answer}, followup]
+        self.assertEqual(model.call_count, 4)
+        self.assertEqual(model.call_args_list[-2], call(expected, True, tools=tools))
+        final_messages = model.call_args.args[0]
+        self.assertEqual(final_messages[:-2], expected)
+        self.assertEqual([m["role"] for m in final_messages[-2:]], ["assistant", "tool"])
+        self.assertEqual(model.call_args.kwargs["tools"], [])
         chat.reply("/reset")
         self.assertIn("Which order", chat.reply("Just one"))
         model.assert_called_with([system, followup], False, tools=tools)

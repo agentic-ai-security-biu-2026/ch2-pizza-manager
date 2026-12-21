@@ -4,10 +4,11 @@ import argparse
 import json
 
 from pitzi_demo import DEMO_CUSTOMERS, DemoSession, demo_database, mock_tool
-from pitzi_llm import ToolUnavailable, choose_action, mock_model, propose_action
+from pitzi_llm import ToolUnavailable, choose_action, finish_cart_reply, mock_model, propose_action
 from pitzi_policy import is_request_allowed
 from pitzi_prompt import GREETING, SYSTEM_PROMPT
 from pitzi_response import MultipleToolCalls
+from pitzi_result import cart_replies, checked_cart_result
 from pitzi_tools import get_tool_definitions
 
 
@@ -114,25 +115,25 @@ class PitziChat:
         # 3. This is the connection point for Yael's tool.
         if self.trace:
             print("Tool request  ", json.dumps(request))
-        result = self.call_tool(request)
+        raw = self.call_tool(request)
         if request["tool"] == "get_order_history":
             self._clear_context()
-            return format_history(result)
+            return format_history(raw)
+
+        # 4. Confirm the cart update before sharing any result or setting context.
+        result = checked_cart_result(raw, request["args"])
         if self.trace:
             print("Tool response ", json.dumps(result))
-
-        # 4. Only report a change confirmed by the tool.
-        amount = result.get("total_agorot")
-        quantity = request["args"]["quantity"]
-        if (result.get("ok") is not True or result.get("code") != "pizza"
-                or result.get("quantity") != quantity or type(amount) is not int or amount < 0):
+        if result["ok"]:
+            self.state["last_product"] = result["code"]
+            self.state["last_action"] = request["tool"]
+        else:
             self._clear_context()
-            return "I couldn't confirm the cart update. Please check the cart."
 
-        self.state["last_product"] = result["code"]
-        self.state["last_action"] = request["tool"]
-        item = "family pizza" if quantity == 1 else "family pizzas"
-        return f"Your cart has {quantity} {item}. Total ₪{amount // 100}.{amount % 100:02d}."
+        # 5. A second model turn can only suggest wording, never run another tool.
+        if self.model is None:
+            return cart_replies(result)[0]
+        return finish_cart_reply(self.model, message, self.messages, proposal, result, trace=self.trace)
 
 
 def run_chat(chat: PitziChat) -> None:
