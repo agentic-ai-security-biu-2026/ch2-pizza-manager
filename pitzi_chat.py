@@ -7,6 +7,7 @@ from pitzi_demo import DEMO_CUSTOMERS, DemoSession, demo_database, mock_tool
 from pitzi_llm import ToolUnavailable, choose_action, mock_model, propose_action
 from pitzi_policy import is_request_allowed
 from pitzi_prompt import GREETING, SYSTEM_PROMPT
+from pitzi_response import MultipleToolCalls
 from pitzi_tools import get_tool_definitions
 
 
@@ -66,7 +67,8 @@ class PitziChat:
         text = message.strip().lower()
         if text in ("hi", "hello", "ciao"):
             return GREETING
-        if text in ("how much for two family pizzas?", "how much for one family pizza?"):
+        if text.startswith(("how much ", "what is the price of ", "what's the price of ")):
+            self._clear_context()
             return "Price previews aren't available in this demo. Your cart is unchanged."
         has_context = self.state["last_product"] == "pizza" and self.state["last_action"] == "set_quantity"
         offered = None
@@ -78,15 +80,24 @@ class PitziChat:
             if self.trace:
                 print("Model tools  ", ", ".join(offered) or "(none)")
             try:
-                request = propose_action(self.model, message, self.messages, has_context, tools=tools)
+                proposal = propose_action(self.model, message, self.messages, has_context, tools=tools)
+            except MultipleToolCalls:
+                self._clear_context()
+                return "Please ask for one action at a time. No tool was called."
             except ToolUnavailable:
                 self._clear_context()
                 return "That tool isn't available in this chat. No tool was called."
             except (ValueError, RecursionError):
                 self._clear_context()
                 return "I couldn't read the model response. No tool was called."
+            if isinstance(proposal, str):
+                self._clear_context()
+                if self.trace:
+                    print("Model step    Text reply. No tool called.")
+                return proposal
+            request = proposal.as_request()
             if self.trace:
-                print("Model step   ", "Needs clarification" if request is None else "Proposal ready for policy check")
+                print("Model step    One function call ready for policy check")
         if request is None:
             self._clear_context()
             return "Which order do you mean? Try 'one family pizza' or 'two family pizzas'."
@@ -143,6 +154,7 @@ if __name__ == "__main__":
     parser.add_argument("--trace", action="store_true", help="Show tool requests and cart replies")
     parser.add_argument("--show-prompt", action="store_true", help="Print the system prompt and exit")
     parser.add_argument("--show-tools", action="store_true", help="Print the available tool definitions and exit")
+    parser.add_argument("--show-response", action="store_true", help="Print one offline function call and exit")
     parser.add_argument("--mock-llm", action="store_true", help="Practice parsing offline model proposals")
     parser.add_argument("--demo-as", choices=DEMO_CUSTOMERS, help="Use an in-memory SQLite cart and order history")
     args = parser.parse_args()
@@ -151,6 +163,11 @@ if __name__ == "__main__":
         raise SystemExit
     if args.show_tools:
         print(json.dumps(get_tool_definitions(include_history=bool(args.demo_as)), indent=2))
+        raise SystemExit
+    if args.show_response:
+        tools = get_tool_definitions(include_history=bool(args.demo_as))
+        example = mock_model([{"role": "user", "content": "Two family pizzas"}], False, tools=tools)
+        print(json.dumps(example, indent=2))
         raise SystemExit
     print("Pitzi practice mode | Scripted English phrases | Checkout disabled")
     model = mock_model if args.mock_llm else None

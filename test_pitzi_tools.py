@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from pitzi_chat import PitziChat
-from pitzi_llm import mock_model
+from pitzi_llm import mock_completion, mock_model
 from pitzi_policy import is_request_allowed
 from pitzi_tools import get_tool_definitions
 
@@ -57,7 +57,7 @@ class ToolDefinitionTests(unittest.TestCase):
 
     def test_unoffered_history_proposal_is_blocked_even_if_valid(self):
         tool = Mock()
-        model = Mock(return_value='{"tool":"get_order_history","args":{}}')
+        model = Mock(return_value=mock_completion({"tool": "get_order_history", "args": {}}))
         chat = PitziChat(call_tool=tool, model=model)
         self.assertIn("can't perform", chat.reply("history"))
         tool.assert_not_called()

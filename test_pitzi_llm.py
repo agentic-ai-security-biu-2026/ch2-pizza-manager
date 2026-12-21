@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 from orders import get_cart
 from pitzi_chat import PitziChat
 from pitzi_demo import DemoSession, demo_database
-from pitzi_llm import mock_model
+from pitzi_llm import mock_completion, mock_model
 from pitzi_prompt import SYSTEM_PROMPT
 from pitzi_tools import get_tool_definitions
 
@@ -60,9 +60,11 @@ class OfflineModelTests(unittest.TestCase):
                 tool.assert_not_called()
 
     def test_valid_json_still_requires_policy_approval(self):
-        for reply in ('{"tool":"checkout","args":{}}',
-                      '{"tool":"get_order_history","args":{"customer_id":"other_customer"}}',
-                      '{"tool":"set_quantity","args":{"code":"pizza","quantity":1,"price":1}}'):
+        for reply in (
+            mock_completion({"tool": "checkout", "args": {}}),
+            mock_completion({"tool": "get_order_history", "args": {"customer_id": "other_customer"}}),
+            mock_completion({"tool": "set_quantity", "args": {"code": "pizza", "quantity": 1, "price": 1}}),
+        ):
             with self.subTest(reply=reply):
                 tool = Mock()
                 chat = PitziChat(call_tool=tool, trace=True, model=Mock(return_value=reply))
