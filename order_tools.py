@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from orders import get_cart, set_quantity
+from orders import get_cart, order_history, set_quantity
 from pricing import quote
 
 
@@ -10,6 +10,14 @@ def run_tool(db: sqlite3.Connection, customer_id: str, request: object) -> dict:
     """The caller supplies the customer separately from the model's request."""
     if not isinstance(request, dict) or request.keys() != {"tool", "args"}:
         return {"ok": False, "error": "invalid_request"}
+    if request["tool"] == "get_order_history":
+        if request["args"] != {}:
+            return {"ok": False, "error": "invalid_args"}
+        rows = order_history(db, customer_id)
+        return {"ok": True, "orders": [
+            {"id": row["id"], "total_agorot": row["total_agorot"]} for row in rows
+        ]}
+
     if request["tool"] != "set_quantity":
         return {"ok": False, "error": "unknown_tool"}
 

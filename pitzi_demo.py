@@ -1,11 +1,12 @@
 """Local practice tools. No login, network, or saved database file."""
 
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from secrets import token_urlsafe
 from sqlite3 import Connection
 
-from order_tools import run_tool
-from orders import checkout, open_database, order_history, set_quantity
+from order_service import OrderService
+from pitzi_policy import is_request_allowed
+from orders import checkout, open_database, set_quantity
 
 
 DEMO_CUSTOMERS = {"dana": "C001", "noa": "C002"}
@@ -31,28 +32,25 @@ def mock_tool(request: dict) -> dict:
     return {"ok": True, "code": "pizza", "quantity": quantity, "total_agorot": examples[quantity]}
 
 
-@dataclass(frozen=True)
 class DemoSession:
-    """The demo launcher chooses a customer once, before reading chat text."""
+    """Host-side adapter. Only call_tool is given to the chat dispatcher."""
 
-    db: Connection
-    customer: str
-
-    def get_order_history(self) -> dict:
-        customer_id = DEMO_CUSTOMERS[self.customer]
-        rows = order_history(self.db, customer_id)
-        return {"ok": True, "orders": [
-            {"id": row["id"], "total_agorot": row["total_agorot"]} for row in rows
-        ]}
+    def __init__(self, db: Connection, customer: str):
+        self._key = token_urlsafe(32)
+        self._service = OrderService(db, self._key)
+        self._token = self._service.start_demo_session(DEMO_CUSTOMERS[customer])
 
     def call_tool(self, request: dict) -> dict:
-        if request.get("tool") == "get_order_history":
-            # Reject any extra fields, even when the chat parser is bypassed.
-            if request != {"tool": "get_order_history", "args": {}}:
-                return {"ok": False}
-            return self.get_order_history()
-        if request.get("tool") == "set_quantity":
-            # The launcher supplies the demo identity separately from Pitzi's request.
-            customer_id = DEMO_CUSTOMERS[self.customer]
-            return run_tool(self.db, customer_id, request)
-        return {"ok": False, "error": "unknown_tool"}
+        if not is_request_allowed(request):
+            return {"ok": False, "error": "forbidden"}
+        return self._service.call(self._key, request, session=self._token)
+
+    def review(self):
+        return self._service.review(self._token)
+
+    def confirm_order(self, displayed) -> dict:
+        """Only the host UI can approve the cart it actually displayed."""
+        if not self._service.confirm(self._token, displayed):
+            return {"ok": False, "error": "confirmation_required"}
+        return self._service.call(self._key, {"tool": "checkout", "args": {}},
+                                  session=self._token)

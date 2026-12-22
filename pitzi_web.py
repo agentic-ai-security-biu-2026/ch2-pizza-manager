@@ -4,17 +4,19 @@ import argparse
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from secrets import token_urlsafe
 
-from orders import get_cart
 from pitzi_chat import PitziChat
-from pitzi_demo import DEMO_CUSTOMERS, DemoSession, demo_database
-from pricing import cart_total
+from pitzi_demo import DemoSession, demo_database
 
 
 def presentation(db, docker=True):
     session = DemoSession(db, "dana")
     chat = PitziChat(session.call_tool, history_available=True, separate_agent=True, docker_agent=docker)
     page = Path(__file__).with_name("pitzi.html").read_bytes()
+
+    # One shared demo customer. Only the latest review can be confirmed.
+    pending = None
 
     class LocalChat(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -35,8 +37,9 @@ def presentation(db, docker=True):
             self.send_data(page, "text/html")
 
         def do_POST(self):
+            nonlocal pending
             host = self.server.server_name_local
-            if (self.path != "/chat" or self.headers.get("Host") != host
+            if (self.path not in ("/chat", "/confirm") or self.headers.get("Host") != host
                     or self.headers.get("Origin") != "http://" + host
                     or self.headers.get_content_type() != "application/json"):
                 return self.send_data(b"", "text/plain", 403)
@@ -49,12 +52,28 @@ def presentation(db, docker=True):
                     raise ValueError
             except (ValueError, RecursionError):
                 return self.send_data(b"", "text/plain", 400)
-            if message:
+            previous, pending = pending, None
+            receipt = None
+            if self.path == "/confirm":
+                if previous and message == previous[0]:
+                    receipt = session.confirm_order(previous[1])
+                    if receipt["ok"]:
+                        chat.reset()
+                else:
+                    receipt = {"ok": False, "error": "confirmation_required"}
+            elif message:
                 chat.reply(message)
-            lines = get_cart(db, DEMO_CUSTOMERS[session.customer])
+
+            displayed = session.review()
+            if displayed is None:
+                return self.send_data(b"", "text/plain", 403)
+            lines, total = displayed
+            if lines:
+                pending = token_urlsafe(16), displayed
             state = {"messages": chat.messages[-40:], "docker": docker,
                      "quantity": sum(line.quantity for line in lines),
-                     "discount": sum(line.discount for line in lines), "total": cart_total(lines)}
+                     "discount": sum(line.discount for line in lines), "total": total,
+                     "review_id": pending[0] if pending else None, "receipt": receipt}
             self.send_data(json.dumps(state).encode(), "application/json")
     return LocalChat
 
