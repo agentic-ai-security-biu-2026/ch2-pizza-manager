@@ -1,7 +1,8 @@
 """Resolve English topping targets using the same ordered units as the pizza tabs."""
 import re
 
-from pitzi_tools import aliases, menu_request
+from pitzi_policy import MAX_QUANTITY
+from pitzi_tools import NUMBERS, aliases, menu_request
 
 ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
 EXTRA_NAMES = {
@@ -63,6 +64,42 @@ class PizzaStudio:
         return self.project([(c, i) for c in sorted(counts) if c in self.types
                              for i in range(1, counts[c] + 1)])
 
+    def flexible_anchors(self, text):
+        """Ground a flexible model preview in explicit quantities and named toppings."""
+        if re.search(r"\b(?:no|not|don't|without|except|or|remove|replace|more|another|instead|"
+                     r"allergy|allergic|recommend|price|cost|what|which|how|checkout)\b", text):
+            return None
+        products = aliases(self.names)
+        product_names = [name for name in products if name not in self.aliases and name not in NUMBERS
+                         and products[name] in self.names]
+        count = r"(?:[0-9]{1,2}|" + "|".join(NUMBERS) + r"|a|an)"
+        product_pattern = "|".join(map(re.escape, sorted(product_names, key=len, reverse=True)))
+        pattern = r"\b(" + count + r") (" + product_pattern + r")\b"
+        matches = list(re.finditer(pattern, text))
+        quantities = {}
+        for match in matches:
+            word, name = match.groups()
+            quantity = int(word) if word.isdigit() else NUMBERS.get(word, 1)
+            code = products[name]
+            quantities[code] = quantities.get(code, 0) + quantity
+        if not any(code in self.types for code in quantities) or any(
+                not 1 <= qty <= MAX_QUANTITY for qty in quantities.values()):
+            return None
+        ingredients = list(text)
+        # Exclude full product names even when they have an implicit quantity.
+        # Otherwise "garlic bread" could be mistaken for a pizza garlic topping.
+        for match in re.finditer(r"\b(?:" + product_pattern + r")\b", text):
+            if not any(quantity.start(2) == match.start() and quantity.end(2) == match.end()
+                       for quantity in matches):
+                # Unspecified additional product counts need clarification, not a partial preview.
+                return None
+            ingredients[match.start():match.end()] = " " * len(match[0])
+        topping_pattern = r"\b(?:" + "|".join(map(re.escape, sorted(self.aliases, key=len, reverse=True))) + r")\b"
+        toppings = {self.aliases[match[0]] for match in re.finditer(topping_pattern, "".join(ingredients))}
+        if not toppings:
+            return None
+        return quantities, toppings
+
     def parse(self, text):
         text = re.sub(r"\bhlaf\b", "half", text)
         pending, self.pending = self.pending, None
@@ -71,6 +108,14 @@ class PizzaStudio:
         self.message = text
         body = re.sub(r"^(?:(?:please|can you|could you|hey pitzi) )+", "", text)
         body = body.removesuffix(" please")
+        # Keep the original words for the model. Resolve the two explicitly named
+        # pizzas independently in the host, including when the order omits "and".
+        repeated = re.fullmatch(
+            r"(?:(?:i want|i'd like|i would like|can i get|can i have|could i have|add|order) )?"
+            r"(?:one|1|a) (?:family |margherita )?pizza with (.+?) (?:and )?"
+            r"(?:one|1|a) (?:family |margherita )?pizza with (.+)", body)
+        if repeated:
+            body = "two pizzas one with " + repeated[1] + " and the other with " + repeated[2]
         items = []
         if " with " in body:
             head, rest = body.split(" with ", 1)

@@ -64,6 +64,10 @@ def menu_tools(names):
 
 NUMBERS = dict(zip("zero one two three four five six seven eight nine ten".split(), range(11)))
 
+# Common spellings of the public dish. The number is part of its name.
+GNOCCHI_NAME_ALIASES = frozenset(("4 cheese gnocchi", "4 cheese nioki", "four cheese nioki",
+                                  "four cheese gnoki", "4 cheese gnoki", "nioki", "gnoki"))
+
 
 def aliases(names):
     result = {"family pizza": "pizza", "family pizzas": "pizza", "pizzas": "pizza"}
@@ -86,13 +90,17 @@ def aliases(names):
         "french fries": "fries",
     }
     result.update({word: code for word, code in synonyms.items() if code in names})
+    if "gnocchi" in names:
+        result.update({name: "gnocchi" for name in GNOCCHI_NAME_ALIASES})
     return result
 
 
 def menu_request(text, names, last):
     """Resolve explicit quantities and full product names. Never drop unknown words."""
     products = aliases(names)
+    original = text
     text = re.sub(r"^(?:please |can i (?:get|have) |could you |i would like |i'd like |i want )", "", text)
+    ordered = text != original
     text = re.sub(r"(?: to my cart)?(?: please)?$", "", text)
     followup = re.fullmatch(r"(?:actually )?(?:make it |just |make it just )(\w+)", text)
     if followup and last in names:
@@ -102,7 +110,7 @@ def menu_request(text, names, last):
     else:
         explicit = text.startswith(("add ", "set ", "order "))
         text = re.sub(r"^(?:add|set|order) ", "", text)
-        if explicit and text in products:
+        if (explicit or ordered or text in GNOCCHI_NAME_ALIASES) and text in products:
             code, quantity = products[text], 1
         else:
             word, _, item = text.partition(" ")

@@ -427,6 +427,100 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(cart["total"], 7800)
         self.assertEqual(provider.remaining, 0)
 
+    def test_repeated_pizza_phrasing_and_misspelled_gnocchi_reach_provider(self):
+        from pitzi_nebius import Nebius
+        from test_pitzi_multi import completion
+
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=2)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        pizzas = {"tool": "customize_pizzas", "args": {
+            "items": [{"code": "pizza", "quantity": 2}],
+            "extras": [{"code": "pizza", "unit": 1, "topping": "olives", "side": "full"},
+                       {"code": "pizza", "unit": 2, "topping": "mushrooms", "side": "full"}]}}
+        gnocchi = {"tool": "set_quantities", "args": {"items": [{"code": "gnocchi", "quantity": 1}]}}
+        text = "i want one pizza with olives one pizza with mushrooms"
+        with patch("pitzi_nebius.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.side_effect = [completion(pizzas).encode(), completion(gnocchi).encode()]
+            draft = self.post(text)
+            self.assertIsNotNone(draft["suggestion"])
+            body = json.loads(connection.return_value.request.call_args.args[2])
+            self.assertEqual(body["messages"][1]["content"], text)
+            cart = self.post(draft["suggestion"], "/apply")
+            self.assertEqual([(e["unit"], e["code"]) for e in cart["lines"][0]["extras"]],
+                             [(1, "olives"), (2, "mushrooms")])
+            draft = self.post("4 cheese nioki")
+            self.assertIsNotNone(draft["suggestion"])
+            body = json.loads(connection.return_value.request.call_args.args[2])
+            self.assertEqual(body["messages"][1]["content"], "4 cheese nioki")
+            cart = self.post(draft["suggestion"], "/apply")
+            self.assertEqual(connection.return_value.request.call_count, 2)
+        self.assertEqual({line["code"]: line["quantity"] for line in cart["lines"]}, {"pizza": 2, "gnocchi": 1})
+
+    def test_topping_offer_and_catalog_question(self):
+        first = self.post("What toppings do you have?")
+        self.assertIn("Mushrooms · ₪8.00", first["messages"][-1]["content"])
+        self.assertEqual(first["lines"], [])
+        cart = self.post("one family pizza")
+        self.assertIn("Would you like any toppings", cart["messages"][-1]["content"])
+        options = self.post("yes please")
+        self.assertIn("Green olives", options["messages"][-1]["content"])
+        draft = self.post("olives")
+        self.assertIsNotNone(draft["suggestion"])
+        self.assertEqual(self.post(draft["suggestion"], "/apply")["total"], 6800)
+
+    def test_real_connector_asks_read_only_clarification_for_safe_unparsed_language(self):
+        from pitzi_nebius import Nebius
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=1)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        text = "I am hungry but I don't know what I want"
+        question = "Would you like a pizza, pasta or something from our menu?"
+        response_data = {"choices": [{"finish_reason": "stop", "message": {
+            "role": "assistant", "content": question}}]}
+        with patch("pitzi_nebius.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = json.dumps(response_data).encode()
+            state = self.post(text)
+            self.assertEqual(state["messages"][-1]["content"], question)
+            self.assertIsNone(state["suggestion"])
+            self.assertEqual(state["lines"], [])
+            body = json.loads(connection.return_value.request.call_args.args[2])
+            self.assertNotIn("tools", body)
+            self.assertEqual(body["messages"][1]["content"], text.lower())
+            connection.return_value.request.assert_called_once()
+
+    def test_flexible_pizza_language_is_interpreted_but_grounded_in_request(self):
+        from pitzi_nebius import Nebius
+        from test_pitzi_multi import completion
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=2)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        items = [{"code": "pizza", "quantity": 2}]
+        extras = [{"code": "pizza", "unit": 1, "topping": "olives", "side": "full"},
+                  {"code": "pizza", "unit": 2, "topping": "mushrooms", "side": "full"}]
+        wrong = {"tool": "customize_pizzas", "args": {"items": items, "extras": extras[:1]}}
+        good = {"tool": "customize_pizzas", "args": {"items": items, "extras": extras}}
+        text = "I want two pizzas, olives on one and mushrooms on the other"
+        with patch("pitzi_nebius.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.side_effect = [completion(wrong).encode(), completion(good).encode()]
+            denied = self.post(text)
+            self.assertIsNone(denied["suggestion"])
+            self.assertEqual(denied["lines"], [])
+            draft = self.post(text)
+            self.assertIsNotNone(draft["suggestion"])
+            self.assertEqual(draft["lines"], [])
+            body = json.loads(connection.return_value.request.call_args.args[2])
+            self.assertEqual(body["messages"][1]["content"], "i want two pizzas olives on one and mushrooms on the other")
+            cart = self.post(draft["suggestion"], "/apply")
+            self.assertEqual(connection.return_value.request.call_count, 2)
+        self.assertEqual(cart["total"], 10600)
+
     def test_invalid_extra_rollback_and_scoping(self):
         from order_service import OrderService
         service = OrderService(self.db, "test-only")

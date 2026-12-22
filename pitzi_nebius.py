@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 
-from pitzi_context import followup_request
+from pitzi_context import followup_request, valid_menu_context
 from pitzi_policy import MAX_QUANTITY
 from pitzi_tools import menu_tools, pizza_tools, NUMBERS, aliases
 
@@ -85,6 +85,23 @@ def safe_words(text, names):
     return bool(text) and filter_order(text, names) == text
 
 
+def clarification_input(text, names, labels):
+    """Only known restaurant vocabulary can reach the read-only question path."""
+    from pizza_intent import EXTRA_NAMES, ORDINALS
+
+    if not isinstance(text, str) or len(text) > 380 or not text.isascii():
+        return False
+    edible_words = set()
+    for name in [*aliases(names), *labels.values(), *EXTRA_NAMES]:
+        edible_words.update(name.lower().split())
+    edible_words.update("pizza pizzas pasta pastas salad salads sides drinks dessert desserts toppings topping menu hungry starving recommend suggest".split())
+    allowed = edible_words | set(ORDER_WORDS) | set(NUMBERS) | set(ORDINALS)
+    allowed.update("what which are is do does would how recommend suggest options kind kinds choose know sure unsure but don't not or half left right full both all other".split())
+    words = text.split()
+    return (1 <= len(words) <= 65 and bool(edible_words.intersection(words))
+            and all(word in allowed or (word.isdigit() and int(word) <= MAX_QUANTITY) for word in words))
+
+
 class Nebius:
     """An explicit per-process request count. This cannot enforce a billing cap."""
 
@@ -105,6 +122,8 @@ class Nebius:
             "containing ALL requested products as items, each with code and integer quantity. "
             "Use the desired total for each product, 1 if singular, 0 for explicit removal. "
             "Family pizza means pizza, Coke means cola. Never invent products or omit a dish. "
+            "Four Cheese Gnocchi (including '4 cheese nioki' or 'gnoki') is the product gnocchi; "
+            "the four is part of the dish name, not its quantity. "
             "Example: two family pizzas and a coke -> items "
             '[{"code":"pizza","quantity":2},{"code":"cola","quantity":1}]. '
             "An ellipsis is redacted text. If uncertain, a product is missing, or the customer "
@@ -135,6 +154,17 @@ class Nebius:
         )
         return self._send(text, instructions, menu_tools(names))
 
+    def clarify(self, text, names, labels, context):
+        if not clarification_input(text, names, labels) or not valid_menu_context(context, names):
+            raise ProviderError("Please tell me which menu item you want.")
+        instructions = (
+            "The customer has made a restaurant request that needs clarification. Ask one short, friendly "
+            "English question about the dish, quantity, pizza or topping. Do not claim to have changed "
+            "anything, quote prices, request personal details or call tools. Menu: " + json.dumps(names)
+            + ". Toppings: " + json.dumps(labels) + ". Cart: " + json.dumps(context)
+        )
+        return self._send(text, instructions, [])
+
     def customize(self, text, names, labels, units, *, pizza_names=None):
         from pizza_intent import EXTRA_NAMES, ORDINALS
         words = set(ORDINALS) | set("both all other first left right half everywhere whole full off move no".split())
@@ -155,6 +185,7 @@ class Nebius:
             "For different toppings on the left and right halves, keep each topping's direction separately. "
             "extra cheese means mozzarella. For two pizzas one with X and the other with Y, "
             "use items [{\"code\":\"pizza\",\"quantity\":2}] and units 1 and 2. "
+            "The same applies to 'one pizza with X one pizza with Y': preserve the first and second pizza. "
             "If the same sentence also says 'and two cokes', include {\"code\":\"cola\",\"quantity\":2} in items. "
             "The following list maps display numbers starting at 1 to [code,unit] after any "
             "requested quantity change. " + json.dumps(units) + " Products: " + json.dumps(names)
@@ -164,12 +195,16 @@ class Nebius:
     def _send(self, text, instructions, tools):
         if self.remaining < 1:
             raise ProviderError("Model request limit reached. Use the menu buttons.")
-        body = json.dumps({
+        payload = {
             "model": self.model,
             "messages": [{"role": "system", "content": instructions},
                          {"role": "user", "content": text}],
-            "tools": tools, "max_tokens": 1024 if tools[0]["function"]["name"] == "customize_pizzas" else 256, "stream": False,
-        })
+            "max_tokens": (1024 if tools and tools[0]["function"]["name"] == "customize_pizzas" else 256 if tools else 128),
+            "stream": False,
+        }
+        if tools:
+            payload["tools"] = tools
+        body = json.dumps(payload)
         self.remaining -= 1
         conn = HTTPSConnection("api.tokenfactory.nebius.com", timeout=15)
         try:

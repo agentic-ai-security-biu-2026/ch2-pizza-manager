@@ -5,11 +5,12 @@ import subprocess
 
 from pizza_intent import PizzaStudio, Clarify
 from pitzi_context import FollowupClarification, followup_request, menu_context
-from pitzi_nebius import ProviderError, filter_order
+from pitzi_nebius import ProviderError, clarification_input, filter_order
 from pitzi_pii import normalized_text, split_request
 from pitzi_policy import MAX_QUANTITY, allowed_menu_change
+from pitzi_response import safe_question
 from pitzi_runner import run_worker
-from pitzi_tools import NUMBERS, aliases, menu_request, order_hints, quantities
+from pitzi_tools import GNOCCHI_NAME_ALIASES, NUMBERS, aliases, menu_request, order_hints, quantities
 
 
 MENU_CATEGORIES = {
@@ -38,6 +39,7 @@ def selection_text(text):
     text = re.sub(r"^(?:(?:hey pitzi|hi pitzi|please) )+", "", text)
     text = re.sub(r"^(?:i want |i would like |i'd like |i'll (?:take|have) |can i (?:get|have) |"
                   r"could i (?:get|have) |show me |show |do you have |"
+                  r"(?:what is|what's) (?:in|on) (?:the )?|"
                   r"(?:what|which) (?:kinds? of )?)", "", text)
     return re.sub(r" (?:do you have|are there|on the menu|please)$", "", text)
 
@@ -64,6 +66,7 @@ class MenuChat:
         self.studio = PizzaStudio(self.items, self.toppings)
         self.snapshot = None
         self.category_choice = None
+        self.topping_offer = False
 
     @property
     def messages(self):
@@ -73,6 +76,7 @@ class MenuChat:
         self.last = self.suggestion = None
         self.studio.pending = None
         self.category_choice = None
+        self.topping_offer = False
         self.chat.reset()
 
     def record(self, question, answer):
@@ -85,6 +89,7 @@ class MenuChat:
             return "Invalid selection. Cart unchanged."
         result = self.session.menu_change(request)
         args = request["args"]
+        self.topping_offer = False
         if request["tool"] == "customize_pizzas":
             if (result.get("ok") is not True or result.get("items") != args["items"]
                     or result.get("extras") != args["extras"]
@@ -100,7 +105,8 @@ class MenuChat:
             changes = quantities(request)
             selected = [code for code, count in changes.items() if count > 0]
             self.last = selected[0] if len(selected) == 1 else None
-            return "Cart updated. " + self.describe(request) + "\nTotal " + money(result["total_agorot"])
+            return ("Cart updated. " + self.describe(request) + "\nTotal " + money(result["total_agorot"])
+                    + self.offer_toppings(changes))
         if (result.get("ok") is not True or result.get("code") != args["code"]
                 or result.get("quantity") != args["quantity"]
                 or type(result.get("total_agorot")) is not int):
@@ -109,14 +115,39 @@ class MenuChat:
         self.last = args["code"] if args["quantity"] else None
         name = self.names[args["code"]]
         action = f"{args['quantity']} × {name}" if self.last else f"Removed {name}"
-        return f"{action}. Cart total {money(result['total_agorot'])}."
+        return f"{action}. Cart total {money(result['total_agorot'])}." + self.offer_toppings(quantities(request))
+
+    def offer_toppings(self, changes):
+        if any(code in self.studio.types and qty > 0 for code, qty in changes.items()):
+            self.topping_offer = True
+            return "\nWould you like any toppings on your pizza?"
+        return ""
+
+    def topping_menu(self):
+        self.topping_offer = True
+        self.category_choice = None
+        return ("Here are our toppings (full pizza prices):\n" + "\n".join(
+            item["name"] + " · " + money(item["price_agorot"]) for item in self.toppings)
+                + "\nWhich toppings would you like? You can choose left, right or full.")
+
+    def model_question(self, text, fallback):
+        """Let the provider ask a question when the known restaurant words are safe to send."""
+        if not self.provider or not clarification_input(text, self.names, self.studio.labels):
+            return fallback
+        try:
+            context = menu_context(self.session.review()[0], self.last)
+            raw = self.provider.clarify(text, self.names, self.studio.labels, context)
+            output = run_worker({"products": self.names, "completion": raw}, docker=self.chat.docker_agent)
+            return safe_question(output.get("question")) or fallback
+        except (ProviderError, TypeError, ValueError, OSError, RecursionError, subprocess.SubprocessError):
+            return fallback
 
     def describe(self, request):
         return "\n".join(f"{qty} × {self.names[code]}" if qty else f"Remove {self.names[code]}"
                          for code, qty in quantities(request).items())
 
     def category_request(self, text):
-        phrase = selection_text(text)
+        phrase = selection_text(text).removeprefix("the ").removesuffix(" menu")
         quantity = None
         word, _, rest = phrase.partition(" ")
         if word in NUMBERS or word.isdigit() or word in ("a", "an", "some"):
@@ -166,12 +197,19 @@ class MenuChat:
                                           pizza_names=self.studio.types)
             output = run_worker({"products": self.names, "completion": raw},
                                 docker=self.chat.docker_agent)
+            if set(output) == {"question"} and safe_question(output["question"]):
+                return output["question"]
             request = output.get("request")
             if (set(output) != {"request"} or not allowed_menu_change(request, self.names)
                     or request["tool"] != "customize_pizzas"
                     or quantities(request) != quantities(expected)
                     or sorted(request["args"]["extras"], key=edit_key) != sorted(args["extras"], key=edit_key)):
                 raise ValueError
+        return self.review_pizza_proposal(expected)
+
+    def review_pizza_proposal(self, expected):
+        args = expected["args"]
+        units = self.studio.after(args["items"])
         lines = [self.describe(expected)] if args["items"] else []
         for edit in args["extras"]:
             number = units.index((edit["code"], edit["unit"])) + 1
@@ -180,6 +218,41 @@ class MenuChat:
         self.snapshot = self.session.review()
         self.suggestion = expected
         return "Review your pizzas:\n" + "\n".join(lines) + "\nChoose Apply change to update the cart."
+
+    def flexible_pizza_proposal(self, text):
+        if not self.provider or not clarification_input(text, self.names, self.studio.labels):
+            return None
+        anchors = self.studio.flexible_anchors(text)
+        if anchors is None:
+            return None
+        expected_items, expected_toppings = anchors
+        items = [{"code": code, "quantity": quantity} for code, quantity in expected_items.items()]
+        units = self.studio.after(items)
+        fallback = "Could you specify which toppings belong on each pizza? Your cart is unchanged."
+        try:
+            raw = self.provider.customize(text, self.names, self.studio.labels, units,
+                                          pizza_names=self.studio.types)
+            output = run_worker({"products": self.names, "completion": raw}, docker=self.chat.docker_agent)
+            if set(output) == {"question"} and safe_question(output["question"]):
+                return output["question"]
+            request = output.get("request")
+            if (set(output) != {"request"} or not allowed_menu_change(request, self.names)
+                    or request["tool"] != "customize_pizzas" or quantities(request) != expected_items):
+                return fallback
+            extras = request["args"]["extras"]
+            requested_sides = {word for word in text.split() if word in ("left", "right")}
+            proposed_sides = {edit["side"] for edit in extras if edit["side"] in ("left", "right")}
+            if ({edit["topping"] for edit in extras} != expected_toppings or requested_sides != proposed_sides
+                    or any(edit["side"] == "off" or edit["code"] not in self.studio.types
+                           or (edit["code"], edit["unit"]) not in units
+                           or edit["code"] not in expected_items for edit in extras)):
+                return fallback
+            # The customer's approval is required even when the prediction is plausible.
+            return self.review_pizza_proposal(request)
+        except ProviderError as error:
+            return str(error)
+        except (TypeError, ValueError, OSError, RecursionError, subprocess.SubprocessError):
+            return fallback
 
     def followup_proposal(self, text):
         snapshot = self.session.review()
@@ -193,6 +266,8 @@ class MenuChat:
         else:
             turn = {"products": self.names, "text": text, "context": context}
         output = run_worker(turn, docker=self.chat.docker_agent)
+        if set(output) == {"question"} and safe_question(output["question"]):
+            return output["question"]
         request = output.get("request")
         if (set(output) != {"request"} or not allowed_menu_change(request, self.names)
                 or request["tool"] != "set_quantities"
@@ -220,6 +295,19 @@ class MenuChat:
             if previous and self.snapshot != self.session.review():
                 return self.record(text, "Your cart changed. Please request a new preview.")
             return self.record(text, self.change(previous) if previous else "No pending change.")
+        if re.fullmatch(r"(?:toppings|(?:show|list|give) (?:me )?(?:the |available )?toppings|"
+                        r"(?:what|which) (?:pizza )?toppings(?: (?:do you have|can i add|are available|are there))?|"
+                        r"what are (?:the |your )?toppings|"
+                        r"what can i add to (?:my|the|a) pizza)", text):
+            return self.record("Toppings menu", self.topping_menu())
+        if self.topping_offer:
+            if text in ("yes", "yes please", "sure", "of course"):
+                return self.record(text, self.topping_menu())
+            self.topping_offer = False
+            if text in ("no", "no thanks", "no thank you"):
+                return self.record(text, "Of course! Would you like anything else from the menu?")
+            if text in self.studio.aliases:
+                text = "add " + text
         category = self.category_request(text)
         if category:
             return self.record("Menu category", category)
@@ -241,8 +329,14 @@ class MenuChat:
             custom = self.studio.parse(text)
             if custom:
                 return self.record("Pizza request", self.pizza_proposal(custom))
+            flexible = self.flexible_pizza_proposal(text)
+            if flexible:
+                return self.record(text, flexible)
         except Clarify as error:
-            return self.record("Pizza request", str(error))
+            question = str(error)
+            if not question.startswith("Which pizza"):
+                question = self.flexible_pizza_proposal(text) or self.model_question(text, question)
+            return self.record("Pizza request", question)
         except ProviderError as error:
             return self.record("Pizza request", str(error))
         except (ValueError, OSError, RecursionError, subprocess.SubprocessError):
@@ -265,7 +359,7 @@ class MenuChat:
             self.chat.delivery_draft = details
             text = normalized_text(simple)
         lookup = re.sub(r"^(?:price|info|how much(?: is| for)?|what is the price of|what's the price of) (?:a |an )?", "", text)
-        if lookup != text or text in aliases(self.names):
+        if lookup != text or (text in aliases(self.names) and text not in GNOCCHI_NAME_ALIASES):
             self.last = None
             item = self.items.get(aliases(self.names).get(lookup))
             if item:
@@ -276,8 +370,8 @@ class MenuChat:
         hints = order_hints(filtered, self.names, self.last) if filtered else {}
         if not hints:
             self.last = None
-            return self.record("[input withheld]", "Please specify the dishes and quantities, "
-                               "e.g. 'Two family pizzas and a Coke'. No cart changes.")
+            answer = self.model_question(text, "I'd love to help! Which menu item and quantity would you like?")
+            return self.record("[request needs clarification]", answer)
         explicit = menu_request(filtered, self.names, self.last)
         try:
             if self.provider:
@@ -286,6 +380,8 @@ class MenuChat:
             else:
                 turn = {"products": self.names, "text": filtered, "last": self.last}
             output = run_worker(turn, docker=self.chat.docker_agent)
+            if set(output) == {"question"} and safe_question(output["question"]):
+                return self.record(filtered, output["question"])
             request = output.get("request")
             if (set(output) != {"request"} or not allowed_menu_change(request, self.names)
                     or request["tool"] == "customize_pizzas"):

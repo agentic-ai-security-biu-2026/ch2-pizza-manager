@@ -7,7 +7,7 @@ from pitzi_context import followup_request
 from pitzi_llm import ToolUnavailable, mock_model, propose_action
 from pitzi_pii import SAFE_REQUESTS
 from pitzi_policy import allowed_menu_change, is_request_allowed
-from pitzi_response import MultipleToolCalls, load_object, parse_completion
+from pitzi_response import MultipleToolCalls, load_object, parse_completion, safe_question
 from pitzi_tools import get_tool_definitions, parse_menu_order
 
 
@@ -46,7 +46,8 @@ def plan_menu(turn):
     elif set(turn) == {"products", "completion"}:
         proposal = parse_completion(turn["completion"])
         if isinstance(proposal, str):
-            return {"status": "clarify"}
+            question = safe_question(proposal)
+            return {"question": question} if question else {"status": "clarify"}
         request = proposal.as_request()
     else:
         return {"status": "invalid"}

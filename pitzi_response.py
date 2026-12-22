@@ -1,6 +1,7 @@
 """Decode one complete, non-streaming chat response without executing anything."""
 
 import json
+import re
 from dataclasses import dataclass
 
 
@@ -17,6 +18,19 @@ class ToolCall:
     def as_request(self) -> dict:
         # Keep the model's call ID separate from the checkout's input.
         return {"tool": self.name, "args": self.arguments}
+
+
+def safe_question(value):
+    """Allow a short, plain clarification question, never an action or personal-data request."""
+    if not isinstance(value, str):
+        return None
+    question = value.strip()
+    if (not re.fullmatch(r"[A-Za-z][A-Za-z0-9 ,.'()?-]{0,239}", question)
+            or not question.endswith("?")
+            or re.search(r"\b(?:password|secret|token|api key|email|phone|address|card|payment|"
+                         r"customer id|order history|account|checkout|https?)\b", question, re.I)):
+        return None
+    return question
 
 
 def _unique_fields(pairs: list[tuple]) -> dict:
