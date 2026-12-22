@@ -5,7 +5,7 @@ Bar-Ilan University | Red Hat | Nebius
 
 **Challenge #2 — Credential Escape Room**
 
-[Team guide and work log in Hebrew](docs/README.md) · [Quick start](START-HERE.md) · [Database](docs/database.md) · [Submission checklist](SUBMIT.md)
+[Team guide and work log in Hebrew](docs/README.md) · [Quick start](START-HERE.md) · [Challenge and run guide](GUIDE.md) · [Database](docs/database.md) · [Submission checklist](SUBMIT.md)
 
 ## Team Pizza Manager
 

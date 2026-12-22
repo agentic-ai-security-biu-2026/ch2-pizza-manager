@@ -250,7 +250,7 @@ python3 -B -m unittest -v test_order_service test_pitzi_web
 - [x] תיעדנו את ניסוי השירות ב־[SCENARIO.md](../SCENARIO.md) וב־[TRACE.md](../TRACE.md).
 - [x] רשימת הצוות אושרה: נועם גן ויעל אברהמי. שמות המשתמש ב־GitHub מופיעים ב־README הראשי.
 - [x] הכנו [מצגת PDF](Pitzi-hackathon-demo.pdf) בת שבע שקופיות ובה הדגמה, היקף הרשאות לפני, ההגנה, התוצאה והסיכון שנותר. הקישור נמצא ב־README הראשי.
-- [ ] [ריפו ההגשה הרשמי](https://github.com/agentic-ai-security-biu-2026/ch2-pizza-manager) מכיל את הפרויקט ואת המצגת. נותר לוודא נגישות ציבורית וליצור את תג `submission-v1` לפי [הוראות ההגשה](https://github.com/agentic-ai-security-biu-2026/hackathon-hub/blob/main/docs/submission.md).
+- [x] [ריפו ההגשה הרשמי](https://github.com/agentic-ai-security-biu-2026/ch2-pizza-manager) ציבורי. וידאנו שהמצגת והסרטון נגישים ללא התחברות, וגרסת ההגשה מסומנת ב־`submission-v1` לפי [הוראות ההגשה](https://github.com/agentic-ai-security-biu-2026/hackathon-hub/blob/main/docs/submission.md).
 
 **לשמור להמשך** אימות משתמשים אמיתי, פקיעת סשנים וביטול הרשאות, ניהול מלאי וגבייה אמיתית. הדמיית הפיצה ותוספות עצמאיות לכל מגש כבר ממומשות.
 

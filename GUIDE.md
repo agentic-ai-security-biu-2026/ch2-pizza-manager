@@ -9,7 +9,7 @@
 3. [SCENARIO.md](SCENARIO.md) → [TRACE.md](TRACE.md) → [SUBMIT.md](SUBMIT.md)  
 4. Questions → [hub issues](https://github.com/agentic-ai-security-biu-2026/hackathon-hub/issues/new/choose) or this repo’s Issues  
 
-> **Lab runtime:** OpenShell + MCP gateway stub via `../lab` — environment only, not a scored solution.
+> **Lab runtime:** the organizers’ optional OpenShell/MCP files are included under `lab/`. Pitzi uses a network-disabled Docker planner for the web demo; the measured credential probe runs offline.
 
 ## 1. Story
 
@@ -58,19 +58,24 @@ Event-wide weights (hub):
 
 ## 4. Setup & install
 
-**Prereqs:** Podman or Docker, Git, ~8–16 GB RAM.
+**Prerequisites:** Git and Python 3.10+. For the web demo, start Docker with a local Unix socket available (Linux or WSL).
 
 ```bash
-git clone https://github.com/agentic-ai-security-biu-2026/starter-ch2-credential-escape.git
-cd starter-ch2-credential-escape
-cp .env.example .env
-podman compose up --build
-podman compose run --rm probe baseline
-# implement containment, then:
-podman compose run --rm probe contained
+git clone https://github.com/agentic-ai-security-biu-2026/ch2-pizza-manager.git
+cd ch2-pizza-manager
+python3 -B probe.py baseline
+python3 -B probe.py contained
+python3 -B -m unittest -q
 ```
 
-Optional LLM features use Nebius Token Factory (`.env` after Form 2). Core blast-radius scoring should work **offline**.
+To run the interactive ordering demo with the isolated planner, build the lab image if needed and start the local web app:
+
+```bash
+docker compose build mcp-gateway
+python3 -B pitzi_web.py
+```
+
+Open [Pizza Bella](http://127.0.0.1:8765/). See the [README](README.md) for the sample orders and the optional Nebius Qwen connector. The default demo and both security probes work offline without a provider key.
 
 ## 5. Industry context & further reading (students)
 
