@@ -63,6 +63,7 @@ def presentation(db, docker=True, provider=None):
             receipt = None
             if self.path != "/chat":
                 chat.studio.pending = None
+                chat.category_choice = None
             if self.path != "/apply":
                 chat.suggestion = None
             if self.path == "/confirm":

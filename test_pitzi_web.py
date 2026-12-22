@@ -325,6 +325,49 @@ class PresentationTests(unittest.TestCase):
                          {"mushrooms": "left", "olives": "right"})
         self.assertEqual(cart["total"], 8800)
 
+    def test_category_question_and_followup_without_model_calls(self):
+        from unittest.mock import Mock
+        provider = Mock(model="fixture", remaining=0)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        question = self.post("I want pasta")
+        answer = question["messages"][-1]["content"]
+        self.assertIn("Which pasta would you like?", answer)
+        self.assertIn("Penne Rosa · ₪39.00", answer)
+        self.assertIn("Sweet Potato Ravioli · ₪48.00", answer)
+        self.assertIsNone(question["suggestion"])
+        self.assertEqual(question["lines"], [])
+        draft = self.post("Penne Rosa please")
+        self.assertIsNotNone(draft["suggestion"])
+        self.assertEqual(draft["lines"], [])
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual(cart["total"], 3900)
+        self.post("I want two pastas")
+        draft = self.post("Creamy Mushroom Penne")
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual(cart["total"], 12300)
+        provider.complete.assert_not_called()
+        provider.customize.assert_not_called()
+
+    def test_other_categories_and_category_context_reset(self):
+        for question, expected in (
+            ("What pizzas do you have?", "Family Margherita"),
+            ("I want a salad", "Greek Salad"),
+            ("Show me drinks", "Cola"),
+            ("I want a dessert", "Tiramisu"),
+            ("I want sides", "French Fries"),
+            ("I want something from the oven", "Garlic Bread"),
+        ):
+            state = self.post(question)
+            self.assertIn(expected, state["messages"][-1]["content"])
+            self.assertIsNone(state["suggestion"])
+            self.assertEqual(state["lines"], [])
+        self.post("I want pasta")
+        self.post("/reset")
+        self.assertIsNone(self.post("Penne Rosa")["suggestion"])
+        self.post("I want pasta")
+        self.post("cola 1", "/quantity")
+        self.assertIsNone(self.post("Penne Rosa")["suggestion"])
+
     def test_invalid_extra_rollback_and_scoping(self):
         from order_service import OrderService
         service = OrderService(self.db, "test-only")

@@ -6,9 +6,39 @@ import subprocess
 from pizza_intent import PizzaStudio, Clarify
 from pitzi_nebius import ProviderError, filter_order
 from pitzi_pii import normalized_text, split_request
-from pitzi_policy import allowed_menu_change
+from pitzi_policy import MAX_QUANTITY, allowed_menu_change
 from pitzi_runner import run_worker
-from pitzi_tools import aliases, menu_request, order_hints, quantities
+from pitzi_tools import NUMBERS, aliases, menu_request, order_hints, quantities
+
+
+MENU_CATEGORIES = {
+    "pizza": ("Classic Pizzas", "Specialty Pizzas"),
+    "classic pizza": ("Classic Pizzas",),
+    "specialty pizza": ("Specialty Pizzas",),
+    "pasta": ("Pasta",),
+    "salad": ("Salads",),
+    "oven item": ("From the Oven",),
+    "side or dip": ("Sides and Dips",),
+    "drink": ("Drinks",),
+    "dessert": ("Desserts",),
+}
+CATEGORY_ALIASES = {
+    **{name: name for name in MENU_CATEGORIES},
+    "pizzas": "pizza", "classic pizzas": "classic pizza", "specialty pizzas": "specialty pizza",
+    "pastas": "pasta", "salads": "salad", "from the oven": "oven item", "oven items": "oven item",
+    "something from the oven": "oven item", "side": "side or dip", "sides": "side or dip",
+    "dip": "side or dip", "dips": "side or dip", "sides and dips": "side or dip",
+    "drinks": "drink", "beverages": "drink", "beverage": "drink", "desserts": "dessert",
+    "something sweet": "dessert",
+}
+
+
+def selection_text(text):
+    text = re.sub(r"^(?:(?:hey pitzi|hi pitzi|please) )+", "", text)
+    text = re.sub(r"^(?:i want |i would like |i'd like |i'll (?:take|have) |can i (?:get|have) |"
+                  r"could i (?:get|have) |show me |show |do you have |"
+                  r"(?:what|which) (?:kinds? of )?)", "", text)
+    return re.sub(r" (?:do you have|are there|on the menu|please)$", "", text)
 
 
 def edit_key(edit):
@@ -32,6 +62,7 @@ class MenuChat:
         self.toppings = catalog["toppings"]
         self.studio = PizzaStudio(self.items, self.toppings)
         self.snapshot = None
+        self.category_choice = None
 
     @property
     def messages(self):
@@ -40,6 +71,7 @@ class MenuChat:
     def reset(self):
         self.last = self.suggestion = None
         self.studio.pending = None
+        self.category_choice = None
         self.chat.reset()
 
     def record(self, question, answer):
@@ -81,6 +113,46 @@ class MenuChat:
         return "\n".join(f"{qty} × {self.names[code]}" if qty else f"Remove {self.names[code]}"
                          for code, qty in quantities(request).items())
 
+    def category_request(self, text):
+        phrase = selection_text(text)
+        quantity = None
+        word, _, rest = phrase.partition(" ")
+        if word in NUMBERS or word.isdigit() or word in ("a", "an", "some"):
+            quantity = NUMBERS.get(word, int(word) if word.isdigit() else 1)
+            phrase = rest
+        group = CATEGORY_ALIASES.get(phrase)
+        # Keep existing explicit orders such as "two pizzas" on the order path.
+        if not group or (group == "pizza" and quantity is not None):
+            return None
+        self.category_choice = None
+        self.studio.pending = None
+        if quantity is not None and not 1 <= quantity <= MAX_QUANTITY:
+            return "Please choose a quantity from 1 to " + str(MAX_QUANTITY) + "."
+        options = {code: item["name"] for code, item in self.items.items()
+                   if item["category"] in MENU_CATEGORIES[group]}
+        if not options:
+            return "That category is currently unavailable."
+        self.category_choice = (options, quantity or 1)
+        return (f"Which {group} would you like?\n" + "\n".join(
+            name + " · " + money(self.items[code]["price_agorot"]) for code, name in options.items()))
+
+    def category_selection(self, text):
+        if self.category_choice is None:
+            return None
+        (options, default_quantity), self.category_choice = self.category_choice, None
+        phrase = selection_text(text).removeprefix("the ")
+        request = menu_request(phrase, options, None)
+        if request is None:
+            code = aliases(options).get(phrase)
+            if code not in options:
+                return None
+            request = {"tool": "set_quantity", "args": {"code": code, "quantity": default_quantity}}
+        if request["args"]["quantity"] < 1 or not allowed_menu_change(request, options):
+            return None
+        self.snapshot = self.session.review()
+        self.suggestion = request
+        return "Review your selection:\n" + self.describe(request) + "\nChoose Apply change to update the cart."
+
     def pizza_proposal(self, expected):
         if not allowed_menu_change(expected, self.names):
             return "Please check pizza numbers and toppings."
@@ -115,9 +187,16 @@ class MenuChat:
             self.reset()
             return "New chat"
         if text == "apply change":
+            self.category_choice = None
             if previous and self.snapshot != self.session.review():
                 return self.record(text, "Your cart changed. Please request a new preview.")
             return self.record(text, self.change(previous) if previous else "No pending change.")
+        category = self.category_request(text)
+        if category:
+            return self.record("Menu category", category)
+        selection = self.category_selection(text)
+        if selection:
+            return self.record("Menu selection", selection)
         self.studio.sync(self.session.review()[0])
         try:
             custom = self.studio.parse(text)
