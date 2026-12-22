@@ -1,0 +1,93 @@
+"""Offline demo. Only the trusted host owns the DB and session/approval methods."""
+
+from secrets import token_urlsafe
+
+from catalog import get_menu
+from order_tools import run_tool
+from orders import checkout, get_cart, get_receipt
+from pricing import quote
+
+
+def denied(reason="forbidden"):
+    return {"ok": False, "error": reason}
+
+
+class OrderService:
+    """Single-threaded host. Expose only call() to the request dispatcher."""
+
+    def __init__(self, db, demo_key):
+        if not isinstance(demo_key, str) or not demo_key.strip():
+            raise ValueError("Missing demo key")
+        self._db = db
+        self._key = demo_key
+        self._sessions = {}
+        self._approved = {}
+
+    def start_demo_session(self, customer_id):
+        """Trusted launcher simulates login. Never expose this as a model tool."""
+        if not self._db.execute("SELECT 1 FROM customers WHERE customer_id = ?",
+                                (customer_id,)).fetchone():
+            raise ValueError("Unknown demo customer")
+        token = token_urlsafe(24)
+        self._sessions[token] = customer_id
+        return token
+
+    def _snapshot(self, session):
+        lines = get_cart(self._db, self._sessions[session])
+        return lines, quote(lines).total
+
+    def review(self, session):
+        """Trusted UI displays this snapshot before asking for confirmation."""
+        if not isinstance(session, str) or session not in self._sessions:
+            return None
+        return self._snapshot(session)
+
+    def confirm(self, session, displayed):
+        """Trusted UI only, after explicit confirmation of the displayed cart."""
+        current = self.review(session)
+        if not current or not current[0] or current != displayed:
+            return False
+        self._approved[session] = current
+        return True
+
+    def call(self, key, request, *, session=None):
+        if not isinstance(key, str) or key != self._key:
+            return denied("unauthorized")
+        if not isinstance(request, dict) or request.keys() != {"tool", "args"}:
+            return denied("invalid_request")
+        tool, args = request["tool"], request["args"]
+        if not isinstance(tool, str) or not isinstance(args, dict):
+            return denied("invalid_request")
+        if tool == "get_menu" and not args:
+            return {"ok": True, "menu": get_menu(self._db)}
+        if not isinstance(session, str) or session not in self._sessions:
+            return denied()
+        customer = self._sessions[session]
+        if tool in ("get_order_history", "set_quantity"):
+            result = run_tool(self._db, customer, request)
+            if tool == "set_quantity" and result["ok"]:
+                for token, owner in self._sessions.items():
+                    if owner == customer:
+                        self._approved.pop(token, None)
+            return result
+        if tool == "get_delivery_address":
+            if args.keys() != {"order_id"} or type(args["order_id"]) is not int:
+                return denied("invalid_args")
+            return self._address(customer, args["order_id"])
+        if tool == "checkout":
+            if args:
+                return denied("invalid_args")
+            if self._approved.pop(session, None) != self._snapshot(session):
+                return denied("confirmation_required")
+            order_id, total = checkout(self._db, customer)
+            return {"ok": True, "id": order_id, "total_agorot": total}
+        return denied("unknown_tool")
+
+    def _address(self, customer, order_id):
+        if not 0 < order_id < 2**63:
+            return denied()
+        try:
+            receipt = get_receipt(self._db, customer, order_id)
+        except ValueError:
+            return denied()
+        return {"ok": True, "address": receipt["delivery_address"]}
