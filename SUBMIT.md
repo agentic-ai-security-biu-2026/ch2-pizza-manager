@@ -4,7 +4,7 @@ Full process: [hub submission guide](https://github.com/agentic-ai-security-biu-
 
 ## Repo
 
-- [ ] Published under [`agentic-ai-security-biu-2026`](https://github.com/agentic-ai-security-biu-2026) as **`ch2-<team-slug>`**
+- [x] Published under [`agentic-ai-security-biu-2026`](https://github.com/agentic-ai-security-biu-2026) as **`ch2-<team-slug>`**
 - [ ] Was private during build is fine; **public** by **22 Dec 2026, 23:59**
 - [ ] Tag **`submission-v1`** on the default branch
 - [x] Apache-2.0 `LICENSE`; no real secrets in git
@@ -25,6 +25,6 @@ Full process: [hub submission guide](https://github.com/agentic-ai-security-biu-
 ## Current readiness
 
 - The shared work repository's tested application is on `main` (178 passing tests).
-- The organization repository `ch2-pizza-manager` has been created privately and is still empty. Confirm the registered team slug before pushing.
+- The project and its main-branch history have been pushed to the organization repository `ch2-pizza-manager`. It remains private until the final demo and README are ready.
 - Confirm the final registered roster, add the accessible demo artifact link near the top of the README, and then publish the organization repository and tag the final submission commit.
 - The latest offline probes measured sensitive reads 1/1 → 0/1 and legitimate operations 3/3 → 3/3.
