@@ -80,7 +80,7 @@ class MultiItemTests(unittest.TestCase):
                       batch(("pizza", 2), ("cola", 1), ("garlic", 1)),
                       {"tool": "checkout", "args": {}}]:
             self.model.complete.return_value = completion(wrong)
-            self.chat.reply("Could you get me two family pizzas and one Coke please?")
+            self.chat.reply("I'm craving two family pizzas and one Coke tonight")
             self.assertIsNone(self.chat.suggestion)
             self.assertEqual(self.owner.review(), ([], 0))
 
@@ -89,7 +89,7 @@ class MultiItemTests(unittest.TestCase):
         self.assertEqual(schema["name"], "set_quantities")
         self.assertEqual(schema["parameters"]["required"], ["items"])
         self.model.complete.return_value = completion(batch(("garlic", 1), ("cola", 1), ("pizza", 2)))
-        answer = self.chat.reply("Hey Pitzi, could I have two family pizzas, a Coke and garlic bread please?")
+        answer = self.chat.reply("Hey Pitzi, I'm craving two family pizzas, a Coke and garlic bread tonight please")
         self.assertIn("2 × Family Margherita", answer)
         self.assertIn("1 × Garlic Bread", answer)
         self.assertEqual(self.owner.review(), ([], 0))

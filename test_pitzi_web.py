@@ -206,6 +206,21 @@ class PresentationTests(unittest.TestCase):
         provider.complete.assert_not_called()
         provider.customize.assert_not_called()
 
+    def test_known_menu_nicknames_and_unknown_qualifiers(self):
+        from unittest.mock import Mock
+        provider = Mock(model="fixture", remaining=0)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        draft = self.post("i want one choco pizza")
+        self.assertIsNotNone(draft["suggestion"])
+        self.assertIn("1 × Chocolate Pizza", draft["messages"][-1]["content"])
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual([(line["code"], line["quantity"]) for line in cart["lines"]], [("sweet", 1)])
+        refused = self.post("i want one mystery pizza")
+        self.assertIsNone(refused["suggestion"])
+        self.assertEqual(refused["lines"], cart["lines"])
+        provider.complete.assert_not_called()
+        provider.clarify.assert_not_called()
+
     def test_multi_item_review_apply_and_confirm(self):
         order = "Hey Pitzi, could I have two family pizzas, a Coke and garlic bread please?"
         draft = self.post(order)
@@ -487,10 +502,10 @@ class PresentationTests(unittest.TestCase):
             cart = self.post(draft["suggestion"], "/apply")
             self.assertEqual([(e["unit"], e["code"]) for e in cart["lines"][0]["extras"]],
                              [(1, "olives"), (2, "mushrooms")])
-            draft = self.post("4 cheese nioki")
+            draft = self.post("I'm craving 4 cheese nioki tonight")
             self.assertIsNotNone(draft["suggestion"])
             body = json.loads(connection.return_value.request.call_args.args[2])
-            self.assertEqual(body["messages"][1]["content"], "4 cheese nioki")
+            self.assertEqual(body["messages"][1]["content"], "i'm craving 4 cheese nioki tonight")
             cart = self.post(draft["suggestion"], "/apply")
             self.assertEqual(connection.return_value.request.call_count, 2)
         self.assertEqual({line["code"]: line["quantity"] for line in cart["lines"]}, {"pizza": 2, "gnocchi": 1})

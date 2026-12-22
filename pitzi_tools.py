@@ -70,7 +70,8 @@ GNOCCHI_NAME_ALIASES = frozenset(("4 cheese gnocchi", "4 cheese nioki", "four ch
 
 
 def aliases(names, *, catalog_only=False):
-    result = {} if catalog_only else {"family pizza": "pizza", "family pizzas": "pizza", "pizzas": "pizza"}
+    result = ({"pizza": "pizza", "family pizza": "pizza", "family pizzas": "pizza", "pizzas": "pizza"}
+              if "pizza" in names else {})
     for code, name in names.items():
         label = name.lower()
         result[label] = code
@@ -78,8 +79,6 @@ def aliases(names, *, catalog_only=False):
             result[code] = code
         if not label.endswith("s"):
             result[label + "s"] = code
-    if catalog_only:
-        return result
     synonyms = {
         "coke": "cola", "cokes": "cola", "coke zero": "zero", "diet coke": "zero",
         "garlic breads": "garlic", "margherita pizzas": "pizza", "margherita pizza": "pizza",
@@ -90,6 +89,7 @@ def aliases(names, *, catalog_only=False):
         "cheese pizza": "pizza", "cheese pizzas": "pizza", "pizzas margherita": "pizza",
         "family size pizzas": "pizza", "family size pizza": "pizza",
         "mushroom bianca pizza": "bianca", "cola zeros": "zero",
+        "choco pizza": "sweet", "choco pizzas": "sweet", "chocolate dessert pizza": "sweet",
         "french fries": "fries",
     }
     result.update({word: code for word, code in synonyms.items() if code in names})
@@ -127,7 +127,7 @@ def menu_request(text, names, last, *, catalog_only=False):
 
 
 def catalog_order(text, names):
-    """Recognize complete orders written with exact public catalog names."""
+    """Recognize complete orders written with public catalog names or known aliases."""
     text = re.sub(r"^(?:(?:hey pitzi|hi pitzi|hello pitzi) )+", "", text)
     text = re.sub(r"^(?:(?:i want|i'd like|i would like) to (?:order|get|have)|"
                   r"(?:can|could|would) you(?: please)? (?:(?:get|bring|give) (?:me|us)|add)) ",
@@ -197,6 +197,9 @@ def order_hints(text, names, last):
         if code in hints or code not in names:
             return {}
         before = text[start:match.start()].strip()
+        if before.endswith("..."):
+            # An unknown qualifier directly before a dish may change its identity.
+            return {}
         if "..." in before and re.search(r"\.\.\.\s+(?:and|plus|with)\b", before):
             return {}
         # Multiple quantity words without a matching item are ambiguous.
@@ -218,6 +221,8 @@ def order_hints(text, names, last):
         elif "couple" in words or "pair" in words:
             quantity = 2
         elif "a" in words or "an" in words:
+            quantity = 1
+        elif match[0] in GNOCCHI_NAME_ALIASES:
             quantity = 1
         else:
             quantity = None

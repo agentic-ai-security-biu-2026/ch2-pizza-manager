@@ -911,4 +911,6 @@ python3 pitzi_chat.py --docker-agent --demo-as dana --trace
 
 נבדקו כל 56 המנות דרך שרת הצ׳אט במצב מודל עם מכסה אפס. בכל המקרים התקבלה הצעה, הסל נשאר ריק עד האישור והמנה הנכונה נוספה. Garlic Confit Pizza עלתה 74 ₪. נבדקו גם בקשה משולבת והמשך חסימת תשובת מודל עם מוצר שגוי. עברו 170 בדיקות בארכיטקטורה המשולבת, וארבע בדיקות ממוקדות ב־Docker.
 
+עדכון נוסף: כינויים מוכרים מהקטלוג, למשל Choco Pizza עבור Chocolate Pizza או 4 cheese nioki עבור Four Cheese Gnocchi, ניתנים להזמנה במסלול המקומי כאשר הבקשה מדויקת. אם מילה שאינה מוכרת מופיעה ישירות לפני שם מוצר, המארח אינו מניח שמדובר במוצר הכללי. בקשה כמו “one mystery pizza” מצריכה הבהרה. עברו 171 בדיקות.
+
 [חזרה ל־README הראשי](../README.md) · [ריפו הצוות](https://github.com/NoamGan123/pizza-manager) · [קוד ההתחלה](https://github.com/agentic-ai-security-biu-2026/starter-ch2-credential-escape) · [המעבדה המקורית](https://github.com/agentic-ai-security-biu-2026/lab)
