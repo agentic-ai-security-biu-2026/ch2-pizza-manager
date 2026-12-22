@@ -68,11 +68,14 @@ class OrderService:
         customer = self._sessions[session]
         if tool in ("get_order_history", "set_quantity", "set_topping"):
             if tool == "set_topping":
-                if set(args) != {"code", "topping", "side"} or not all(
-                        isinstance(value, str) for value in args.values()):
+                required = {"code", "topping", "side"}
+                if (set(args) not in (required, required | {"unit"})
+                        or not all(isinstance(args[k], str) for k in required)
+                        or type(args.get("unit", 1)) is not int):
                     return denied("invalid_args")
                 try:
-                    set_topping(self._db, customer, **args)
+                    set_topping(self._db, customer, args["code"], args["topping"], args["side"],
+                                unit=args.get("unit", 1))
                 except ValueError:
                     return denied("invalid_args")
                 result = {"ok": True, "total_agorot": self._snapshot(session)[1]}

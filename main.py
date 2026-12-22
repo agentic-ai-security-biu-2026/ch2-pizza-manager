@@ -32,7 +32,7 @@ def show_cart(db: sqlite3.Connection, zone="local", coupon=None) -> None:
     for line in lines:
         print(f"  {line.quantity} x {line.name} at {money(line.unit_price)}")
         for topping in line.toppings:
-            print(f"    + {line.quantity} x {topping.name} ({topping.side}) at {money(topping.price)}")
+            print(f"    + Pizza #{topping.unit}: {topping.name} ({topping.side}) at {money(topping.price)}")
         if line.discount:
             print(f"  Second pizza 50% off   -{money(line.discount)}")
     bill = quote(lines, zone, coupon)
@@ -50,7 +50,7 @@ def show_receipt(db: sqlite3.Connection, order_id: int) -> None:
         qty = item["quantity"]
         print(f"  {qty} x {item['name']} at {money(item['unit_price_agorot'])}")
         for extra in item["toppings"]:
-            print(f"    + {qty} x {extra['name']} ({extra['side']}) at {money(extra['unit_price_agorot'])}")
+            print(f"    + Pizza #{extra['unit']}: {extra['name']} ({extra['side']}) at {money(extra['unit_price_agorot'])}")
         if item["discount_agorot"]:
             print(f"  Item discount  -{money(item['discount_agorot'])}")
     if order["delivery_address"]:
@@ -104,7 +104,7 @@ def show_toppings(db: sqlite3.Connection) -> None:
     for code, name, price in db.execute("SELECT code, name, price_agorot FROM toppings ORDER BY price_agorot, code"):
         print(f"  {code:12} {name:18} {money(price)} / {money(price // 2)}")
     print("Use 'top pizza olives left'. Choose full, left, right or off.")
-    print("All pizzas of the same code share toppings. Extras are full price.")
+    print("Use top pizza olives left 2 for pizza #2. Omit the number to apply to all.")
 
 
 def order_interactively(db: sqlite3.Connection) -> None:
@@ -160,6 +160,9 @@ def order_interactively(db: sqlite3.Connection) -> None:
                     show_cart(db, zone, coupon)
                 case ["toppings"]:
                     show_toppings(db)
+                case ["top", code, topping, side, unit] if unit.isdecimal():
+                    set_topping(db, DEMO_CUSTOMER, code, topping, side, unit=int(unit))
+                    show_cart(db, zone, coupon)
                 case ["top", code, topping, side]:
                     set_topping(db, DEMO_CUSTOMER, code, topping, side)
                     show_cart(db, zone, coupon)

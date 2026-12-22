@@ -21,13 +21,27 @@ def upgrade_catalog(db: sqlite3.Connection) -> None:
             price_agorot INTEGER NOT NULL CHECK (price_agorot > 0 AND price_agorot % 2 = 0)
         )
     """)
+    for code, original in (("pizza", "Family pizza"), ("garlic", "Garlic bread"), ("cola", "Cola")):
+        name = next(item["name"] for item in CATALOG["items"] if item["code"] == code)
+        db.execute("UPDATE menu SET name = ? WHERE code = ? AND name = ?", (name, code, original))
+
+
+def upgrade_pizza_units(db: sqlite3.Connection) -> None:
+    """Run inside open_database's transaction. Version 4 extras applied to every unit."""
+    columns = {row[1] for row in db.execute("PRAGMA table_info(cart_toppings)")}
+    if "unit" in columns:
+        return
+    if columns:
+        db.execute("ALTER TABLE cart_toppings RENAME TO shared_cart_toppings")
+        db.execute("ALTER TABLE order_toppings RENAME TO shared_order_toppings")
     db.execute("""
         CREATE TABLE cart_toppings (
             customer_id TEXT NOT NULL,
             code TEXT NOT NULL,
+            unit INTEGER NOT NULL CHECK (unit > 0),
             topping TEXT NOT NULL REFERENCES toppings(code),
             side TEXT NOT NULL CHECK (side IN ('full','left','right')),
-            PRIMARY KEY (customer_id, code, topping),
+            PRIMARY KEY (customer_id, code, unit, topping),
             FOREIGN KEY (customer_id, code) REFERENCES cart_items(customer_id, code)
                 ON DELETE CASCADE
         )
@@ -36,17 +50,35 @@ def upgrade_catalog(db: sqlite3.Connection) -> None:
         CREATE TABLE order_toppings (
             order_id INTEGER NOT NULL,
             code TEXT NOT NULL,
+            unit INTEGER NOT NULL CHECK (unit > 0),
             topping TEXT NOT NULL,
             name TEXT NOT NULL,
             side TEXT NOT NULL CHECK (side IN ('full','left','right')),
             unit_price_agorot INTEGER NOT NULL CHECK (unit_price_agorot > 0),
-            PRIMARY KEY (order_id, code, topping),
+            PRIMARY KEY (order_id, code, unit, topping),
             FOREIGN KEY (order_id, code) REFERENCES order_items(order_id, code)
         )
     """)
-    for code, original in (("pizza", "Family pizza"), ("garlic", "Garlic bread"), ("cola", "Cola")):
-        name = next(item["name"] for item in CATALOG["items"] if item["code"] == code)
-        db.execute("UPDATE menu SET name = ? WHERE code = ? AND name = ?", (name, code, original))
+    if not columns:
+        return
+    for table, owner, fields in (
+        ("cart", "customer_id", "topping, side"),
+        ("order", "order_id", "topping, name, side, unit_price_agorot"),
+    ):
+        # Identifiers above are fixed. Only values are taken from the database.
+        names = ", ".join("s." + f for f in fields.split(", "))
+        rows = db.execute(f"""
+            SELECT s.{owner}, s.code, i.quantity, {names}
+            FROM shared_{table}_toppings s
+            LEFT JOIN {table}_items i USING ({owner}, code)
+        """)
+        for key, code, quantity, *extra in rows:
+            marks = ", ".join("?" for _ in range(3 + len(extra)))
+            db.executemany(
+                f"INSERT INTO {table}_toppings ({owner}, code, unit, {fields}) VALUES ({marks})",
+                ((key, code, unit, *extra) for unit in range(1, quantity + 1)),
+            )
+        db.execute(f"DROP TABLE shared_{table}_toppings")
 
 
 def upgrade_english_labels(db: sqlite3.Connection) -> None:
@@ -89,24 +121,30 @@ def get_menu(db: sqlite3.Connection) -> list[dict]:
     return [dict(zip(keys, row)) for row in cursor]
 
 
-def set_topping(db: sqlite3.Connection, customer_id: str, code: str, topping: str, side: str) -> None:
-    """Set one topping for every pizza on this line. Repeating the command is safe."""
+def set_topping(db: sqlite3.Connection, customer_id: str, code: str, topping: str, side: str,
+                *, unit: int | None = None) -> None:
+    """Target a single pizza, or all current units for legacy CLI calls."""
     if side not in ("full", "left", "right", "off"):
         raise ValueError("Choose full, left, right or off.")
     with db:
         db.execute("BEGIN IMMEDIATE")
-        if not db.execute("""
-            SELECT 1 FROM cart_items JOIN menu USING (code)
+        row = db.execute("""
+            SELECT quantity FROM cart_items JOIN menu USING (code)
             WHERE customer_id = ? AND code = ? AND can_customize = 1
-        """, (customer_id, code)).fetchone():
+        """, (customer_id, code)).fetchone()
+        if not row:
             raise ValueError("Add a whole pizza to your cart first.")
         if not db.execute("SELECT 1 FROM toppings WHERE code = ?", (topping,)).fetchone():
             raise ValueError("Unknown topping. Type 'toppings' for choices.")
+        if unit is not None and (type(unit) is not int or not 1 <= unit <= row[0]):
+            raise ValueError("Choose a pizza in this cart.")
+        units = range(1, row[0] + 1) if unit is None else (unit,)
         if side == "off":
-            db.execute("DELETE FROM cart_toppings WHERE customer_id = ? AND code = ? AND topping = ?",
-                       (customer_id, code, topping))
+            db.executemany("""
+                DELETE FROM cart_toppings WHERE customer_id = ? AND code = ? AND unit = ? AND topping = ?
+            """, ((customer_id, code, i, topping) for i in units))
         else:
-            db.execute("""
-                INSERT INTO cart_toppings (customer_id, code, topping, side) VALUES (?, ?, ?, ?)
-                ON CONFLICT(customer_id, code, topping) DO UPDATE SET side = excluded.side
-            """, (customer_id, code, topping, side))
+            db.executemany("""
+                INSERT INTO cart_toppings (customer_id, code, unit, topping, side) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(customer_id, code, unit, topping) DO UPDATE SET side = excluded.side
+            """, ((customer_id, code, i, topping, side) for i in units))

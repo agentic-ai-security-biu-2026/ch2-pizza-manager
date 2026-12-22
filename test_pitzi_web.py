@@ -39,6 +39,25 @@ class PresentationTests(unittest.TestCase):
         finally:
             client.close()
 
+    def test_two_family_pizzas_keep_independent_extras_through_confirmation(self):
+        self.post("Two family pizzas")
+        first = self.post("pizza olives left 1", "/topping")
+        second = self.post("pizza corn full 2", "/topping")
+        self.assertEqual(second["lines"][0]["unit_totals"], [6400, 3800])
+        self.assertEqual(second["total"], 10200)
+        self.assertFalse(self.post(first["review_id"], "/confirm")["receipt"]["ok"])
+        invalid = self.post("pizza corn off 3", "/topping")
+        self.assertEqual(invalid["lines"], second["lines"])
+        current = self.post("/reset")
+        self.assertEqual(current["lines"], second["lines"])
+        placed = self.post(current["review_id"], "/confirm")
+        self.assertEqual(placed["receipt"]["total_agorot"], 10200)
+        self.assertEqual(placed["lines"], [])
+        rows = self.db.execute("""
+            SELECT unit, topping, side FROM order_toppings WHERE order_id=? ORDER BY unit
+        """, (placed["receipt"]["id"],))
+        self.assertEqual(rows.fetchall(), [(1, "olives", "left"), (2, "corn", "full")])
+
     def test_chat_cannot_order_but_customer_can_confirm_once(self):
         self.assertIsNone(self.post("")["review_id"])
         self.assertEqual(self.post("Two family pizzas")["total"], 9000)

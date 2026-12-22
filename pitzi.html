@@ -127,6 +127,12 @@ aside{position:static;grid-column:auto}
 #choices select{font:600 14px system-ui;padding:8px;cursor:pointer}
 #choices label.active{background:#edf6eb}
 #choices select:disabled{cursor:wait}
+#pizzas{max-height:134px;overflow:auto}
+#pizzas button{display:grid;gap:2px;min-width:100px;border-radius:14px}
+#pizzas button span{font-size:11px;font-weight:500}
+#pizzas button[aria-pressed=true]{box-shadow:0 3px 6px #18594230}
+#unitTitle{font-size:20px}
+.orderline.active{border-left:3px solid #185942;padding-left:10px}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <radialGradient id="dough"><stop offset=".83" stop-color="#a7400d"/><stop offset=".87" stop-color="#db7721"/><stop offset=".93" stop-color="#ffbd5a"/><stop offset=".97" stop-color="#e88c2c"/><stop offset="1" stop-color="#ac4916"/></radialGradient>
@@ -152,7 +158,7 @@ aside{position:static;grid-column:auto}
 <div id="empty">
 <small>Live preview</small><h2>Your pizza goes here</h2>
 <p>Order a whole pizza in the chat to see it take shape.</p></div>
-<div id="tray" hidden><small>Live preview</small><div id="pizzas"></div>
+<div id="tray" hidden><small>Live preview</small><div id="pizzas" aria-label="Pizza previews"></div><h2 id="unitTitle"></h2>
 <svg id="pie" viewBox="0 0 400 400" role="img" aria-label="Your pizza">
 
 <g id="crust"></g><g id="layers"></g>
@@ -287,7 +293,7 @@ function layer(code,side,base=false){
 let selected='', previousExtras=new Map();
 function preview(){
  const pizzas=wholePizzas();
- const current=pizzas.find(p=>p.code===selected)||pizzas[0];
+ const current=pizzas.find(p=>p.key===selected)||pizzas[0];
  $('tray').hidden=!current;
  $('empty').hidden=!!current;
  if(!current){
@@ -296,24 +302,25 @@ function preview(){
   $('crust').dataset.code='';
   return
  }
- selected=current.code;
+ selected=current.key;
  const tabs=$('pizzas');tabs.replaceChildren();
  for(const line of pizzas){
-  const title=line.name+' × '+line.quantity;
-  if(pizzas.length===1){tabs.append(el('h2',title));continue}
-  const tab=button(title,()=>{selected=line.code;preview()});
+  if(pizzas.length===1)break;
+  const tab=button('Pizza '+line.number,()=>{selected=line.key;preview();highlightUnit()});
+  tab.append(el('span',line.name));
   tab.setAttribute('aria-pressed',line===current);tabs.append(tab);
  }
+ $('unitTitle').textContent=current.name+' · '+money(current.total);
  const base=$('crust'),extras=$('layers');
  if(base.dataset.code!==selected){
-  base.dataset.code=selected;base.innerHTML=pizzaBase(selected);
-  for(const code of (recipes[selected]||'').split(' ').filter(Boolean))base.append(layer(code,'full',true));
+  base.dataset.code=selected;base.innerHTML=pizzaBase(current.code);
+  for(const code of (recipes[current.code]||'').split(' ').filter(Boolean))base.append(layer(code,'full',true));
   $('pie').getAnimations().forEach(a=>a.cancel());
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
    $('pie').animate([{opacity:.2,transform:'scale(.88) rotate(-8deg)'},{opacity:1,transform:'none'}],{duration:350});
   previousExtras.clear();
  }
- const leaving=[...extras.children].filter(g=>base.dataset.code===current.code&&previousExtras.has(g.dataset.ingredient)&&
+ const leaving=[...extras.children].filter(g=>base.dataset.code===current.key&&previousExtras.has(g.dataset.ingredient)&&
   !current.extras.some(t=>t.code===g.dataset.ingredient));
  extras.replaceChildren();
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -331,8 +338,8 @@ function preview(){
  }
  previousExtras=sides;
  $('divider').style.display=current.extras.some(t=>['left','right'].includes(t.side))?'':'none';
- $('pie').setAttribute('aria-label',current.name+' × '+current.quantity+'. '+current.extras.map(t=>t.name+' '+t.side).join(', '));
- $('shared').textContent=current.quantity>1?'Changes apply to all '+current.quantity+' pizzas of this type.':'Ask Pitzi in chat or choose toppings below.';
+ $('pie').setAttribute('aria-label',current.label+'. '+current.extras.map(t=>t.name+' '+t.side).join(', '));
+ $('shared').textContent=pizzas.length>1?'Editing Pizza '+current.number+' only. Try “Add corn to pizza '+current.number+'”.':'Ask Pitzi in chat or choose toppings below.';
  renderToppings(current,sides);
 }
 
@@ -340,14 +347,14 @@ function changeTopping(intent,message){
  if(busy||!cart)return;
  if(proposal){bubble('Review the pending change first, or start a new chat to discard it.','assistant');return}
  const {pizza,topping,side}=intent;
- if(!wholePizzas().some(line=>line.code===pizza.code))return;
- return send([pizza.code,topping.code,side].join(' '),'/topping',{...intent,message});
+ if(!wholePizzas().some(line=>line.key===pizza.key))return;
+ return send([pizza.code,topping.code,side,pizza.unit].join(' '),'/topping',{...intent,message});
 }
 
 function renderToppings(pizza,sides){
  const panel=$('choices');
- const scroll=panel.dataset.pizza===pizza.code?panel.scrollTop:0;
- panel.dataset.pizza=pizza.code;
+ const scroll=panel.dataset.pizza===pizza.key?panel.scrollTop:0;
+ panel.dataset.pizza=pizza.key;
  $('extraCount').textContent=sides.size?sides.size+' selected':'';
  panel.replaceChildren();
  for(const t of cart.toppings){
@@ -358,16 +365,16 @@ function renderToppings(pizza,sides){
   const title=el('span',t.name);
   title.append(el('em',money(t.price_agorot)+' full'));
   select.dataset.code=t.code;
-  select.setAttribute('aria-label',t.name+' on '+pizza.name);
+  select.setAttribute('aria-label',t.name+' on '+pizza.label);
   for(const value of ['off','left','right','full'])select.add(new Option(value[0].toUpperCase()+value.slice(1),value));
   select.value=side;
   select.disabled=!!proposal||busy;
   select.onchange=async()=>{
    const next=select.value;
    select.value=side;
-   if(next===side||selected!==pizza.code)return;
-   await changeTopping({pizza,topping:t,side:next},pizza.name+' · '+t.name+' · '+next);
-   if(selected===pizza.code&&document.activeElement===document.body)
+   if(next===side||selected!==pizza.key)return;
+   await changeTopping({pizza,topping:t,side:next},pizza.label+' · '+t.name+' · '+next);
+   if(selected===pizza.key&&document.activeElement===document.body)
     Array.from(panel.querySelectorAll('select')).find(x=>x.dataset.code===t.code)?.focus({preventScroll:true});
   };
   label.append(icon,title,select);panel.append(label);
@@ -380,13 +387,16 @@ function receiptLines(){
  const panel=$('items');
  preview();
  panel.replaceChildren();
- for(const line of cart.lines){
+ const pizzas=wholePizzas();
+ for(const line of [...pizzas,...cart.lines.filter(l=>!l.unit_totals.length)]){
   const block=el('div',undefined,'orderline'),row=el('div',undefined,'line');
-  row.append(el('span','Qty × '+line.quantity),el('b',money(line.total)));
-  block.append(el('strong',line.name),row);
-  for(const t of line.extras)block.append(el('div',t.name+' · '+t.side+' · '+money(t.price)+' each','extra'));
+  if(line.unit)block.dataset.key=line.key;
+  row.append(el('strong',line.label||line.name+' × '+line.quantity),el('b',money(line.total)));
+  block.append(row);
+  for(const t of line.extras)block.append(el('div',t.name+' · '+t.side+' · '+money(t.price),'extra'));
   panel.append(block)
  }
+ highlightUnit();
  if(!cart.lines.length)panel.append(el('p','Your cart is empty'));
 }
 $('browse').onclick=()=>{if(cart){dishes();$('list').replaceChildren(...cart.toppings.map(t=>el('p',t.name+' · '+money(t.price_agorot))));$('menu').showModal()}};
@@ -401,8 +411,22 @@ const aliases={
  parmesan:['parmesan'],eggplant:['eggplant']
 };
 const toppingTurns=[];
+// The server uses a one-based unit within each product. Display numbers span the cart.
+let pizzaKeys=[],pendingExtra=null;
+function highlightUnit(){
+ for(const row of $('items').children)row.classList.toggle('active',row.dataset.key===selected);
+}
 function wholePizzas(){
- return cart.lines.filter(l=>cart.menu.some(m=>m.code===l.code&&m.can_customize));
+ const units=cart.lines.flatMap(line=>line.unit_totals.map((total,index)=>({
+  code:line.code,name:line.name,unit:index+1,total,key:line.code+':'+(index+1),
+  extras:line.extras.filter(t=>t.unit===index+1)
+ })));
+ const byKey=new Map(units.map(p=>[p.key,p]));
+ pizzaKeys=[...new Set([...pizzaKeys.filter(key=>byKey.has(key)),...byKey.keys()])];
+ return pizzaKeys.map((key,index)=>{
+  const pizza=byKey.get(key);
+  return {...pizza,number:index+1,label:units.length===1?pizza.name:'Pizza '+(index+1)+' · '+pizza.name};
+ });
 }
 function toppingIntent(message){
  const text=message.toLowerCase().trim().replace(/[.!?,]+$/,'').replace(/\s+/g,' ')
@@ -412,9 +436,15 @@ function toppingIntent(message){
  const matchers=pizzas.flatMap(p=>[p.name.toLowerCase(),p.code==='pizza'?'family pizza':p.code]
   .map(name=>({name,p}))).sort((a,b)=>b.name.length-a.name.length);
  let body=text,target;
+ const number=text.match(/ (?:to|for|on|from|of) pizza #?(\d+)$/);
+ if(number){
+  target=pizzas[Number(number[1])-1];
+  if(!target)return {hint:'That pizza is not in your cart. Check the numbers above the preview.'};
+  body=text.slice(0,-number[0].length).replace(/ (left|right) half$/,' $1');
+ }
  for(const {name,p} of matchers){
   const suffix=[' on ',' for ',' to ',' from '].map(pre=>pre+name).find(end=>body.endsWith(end));
-  if(suffix){target=p;body=body.slice(0,-suffix.length);break}
+  if(suffix){target=pizzas.filter(x=>x.code===p.code).length===1?p:null;body=body.slice(0,-suffix.length);break}
  }
  const parts=body.match(/^(?:(add|put|move|remove|no|take off) )?(?:the )?([a-z ]+?)(?: (?:on |to )?(?:the )?(left|right|both|full|whole|everywhere|off)(?: side| sides| half| pizza)?)?$/);
  if(!parts)return null;
@@ -425,20 +455,32 @@ function toppingIntent(message){
  if((removing&&place&&place!=='off')||(verb==='move'&&!place))
   return {hint:'Try “Move olives to the right” or “Remove olives” to take them off the whole pizza.'};
  if(!pizzas.length)return {hint:'Order a whole pizza first. Try “One family pizza”.'};
- if(!target&&pizzas.length>1)
-  return {hint:'Which pizza? Include the name, e.g. “'+(removing?'Remove ':'Add ')+topping.name+(place&&!removing?' '+place:'')+' for '+pizzas[0].name+'”.'};
  const side=removing||place==='off'?'off':['left','right'].includes(place)?place:'full';
+ if(!target&&pizzas.length>1){
+  pendingExtra={topping,side,message};
+  return {hint:'Which pizza? Reply with a number from 1 to '+pizzas.length+', e.g. “Pizza 2”.'};
+ }
  return {pizza:target||pizzas[0],topping,side};
 }
 function chat(message){
  if(!cart||busy)return;
+ const reply=message.match(/^(?:pizza\s*)?#?(\d+)[.!]?$/i);
+ if(pendingExtra&&reply){
+  const pizza=wholePizzas()[Number(reply[1])-1];
+  if(!pizza){bubble('Choose a pizza number shown above the preview.','assistant');return}
+  const {topping,side,message:original}=pendingExtra;
+  pendingExtra=null;
+  return changeTopping({pizza,topping,side},original+' \u00b7 Pizza '+pizza.number)
+ }
+ pendingExtra=null;
  const intent=toppingIntent(message);
  if(intent?.hint){bubble(message,'user');bubble(intent.hint,'assistant');return}
  if(intent)return changeTopping(intent,message);
  // Resolve quantity follow-ups only for an unambiguous pizza cart.
  const count=message.toLowerCase().match(/^make it (\d+|one|two|three|four) pizzas?[.!]?$/);
- if(count&&wholePizzas().length>1){bubble(message,'user');bubble('Please name the pizza and quantity, e.g. “2 Greek Pizza”.','assistant');return}
- if(count&&wholePizzas().length===1)message=count[1]+' '+wholePizzas()[0].name;
+ const types=cart.lines.filter(l=>l.unit_totals.length);
+ if(count&&types.length>1){bubble(message,'user');bubble('Please name the pizza and quantity, e.g. “2 Greek Pizza”.','assistant');return}
+ if(count&&types.length===1)message=count[1]+' '+types[0].name;
  if(/^remove the pizza[.!]?$/i.test(message))message='remove pizza';
  send(message);
 }
@@ -446,14 +488,14 @@ function showChat(state,intent,message){
  if(intent){
   const {pizza,topping,side}=intent;
   const updated=state.lines.find(l=>l.code===pizza.code);
-  const actual=updated?.extras.find(t=>t.code===topping.code)?.side||'off';
+  const actual=updated?.extras.find(t=>t.unit===pizza.unit&&t.code===topping.code)?.side||'off';
   const success=updated&&actual===side&&state.messages.at(-1)?.content==='Toppings updated.';
-  const answer=success?pizza.name+' · '+topping.name+' '+
+  const answer=success?pizza.label+' · '+topping.name+' '+
     ({left:'on the left',right:'on the right',full:'on the whole pizza',off:'removed'})[side]+
     '. Cart total '+money(state.total)+'.':state.messages.at(-1)?.content;
   toppingTurns.push({question:intent.message,answer});
   if(toppingTurns.length>20)toppingTurns.shift();
-  if(success)selected=pizza.code;
+  if(success)selected=pizza.key;
  }
  if(message==='/reset'||state.receipt?.ok)toppingTurns.length=0;
  const messages=state.messages.map(m=>({...m}));
@@ -470,6 +512,7 @@ function showChat(state,intent,message){
 
 async function send(message,path="/chat",intent=null){
  if(busy)return;
+ pendingExtra=null;
  $('typing').hidden=!message||!['/chat','/topping'].includes(path);
 
  busy=true;reviewId=null;proposal=null;document.querySelectorAll('button,select').forEach(b=>b.disabled=true);
@@ -483,7 +526,8 @@ async function send(message,path="/chat",intent=null){
  cart=state;
  const added=cart.lines.find(l=>cart.menu.some(i=>i.can_customize&&i.code===l.code)&&
   !oldCart?.lines.some(old=>old.code===l.code&&old.quantity===l.quantity));
- if(added)selected=added.code;
+ if(added&&!wholePizzas().some(p=>p.code===added.code&&p.key===selected))
+  selected=added.code+':1';
  receiptLines();if($('menu').open)dishes();
  proposal=state.suggestion;$('apply').hidden=!proposal;
  $('deal').textContent=state.discount ? 'Deals · You saved '+money(state.discount):'';
