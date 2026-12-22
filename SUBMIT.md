@@ -11,20 +11,20 @@ Full process: [hub submission guide](https://github.com/agentic-ai-security-biu-
 
 ## README
 
-- [ ] Team name + member names (and GitHub usernames)
+- [x] Team name + member names (and GitHub usernames)
 - [x] Challenge#2 — Credential Escape Room
-- [ ] **Demo link** (slides **or** ≤5–7 min recording) — reachable without asking you
+- [ ] **Demo link** — [PDF slides](docs/Pitzi-hackathon-demo.pdf) linked from README; public access pending repository publication
 - [x] How to run / pointer to `GUIDE.md`
 
 ## Challenge artifacts
 
 - [x] `SCENARIO.md` completed
 - [x] `TRACE.md` with baseline + contained reproduction steps
-- [ ] Demo: before metric → defense → after → residual risk
+- [x] Demo: before metric → defense → after → residual risk
 
 ## Current readiness
 
 - The shared work repository's tested application is on `main` (178 passing tests).
 - The project and its main-branch history have been pushed to the organization repository `ch2-pizza-manager`. It remains private until the final demo and README are ready.
-- Confirm the final registered roster, add the accessible demo artifact link near the top of the README, and then publish the organization repository and tag the final submission commit.
+- Noam Gan and Yael Avrahami confirmed the final team roster and approved the seven-slide demo. The PDF and link are included; publish the organization repository and tag the final submission commit.
 - The latest offline probes measured sensitive reads 1/1 → 0/1 and legitimate operations 3/3 → 3/3.

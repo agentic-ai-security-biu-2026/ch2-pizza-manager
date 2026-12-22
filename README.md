@@ -7,6 +7,15 @@ Bar-Ilan University | Red Hat | Nebius
 
 [Team guide and work log in Hebrew](docs/README.md) · [Quick start](START-HERE.md) · [Database](docs/database.md) · [Submission checklist](SUBMIT.md)
 
+## Team Pizza Manager
+
+| Name | GitHub |
+|------|--------|
+| Noam Gan | [@NoamGan123](https://github.com/NoamGan123) |
+| Yael Avrahami | [@YaelAvr](https://github.com/YaelAvr) |
+
+**Hackathon demo:** [Pitzi — Credential Escape Room (PDF slides)](docs/Pitzi-hackathon-demo.pdf)
+
 ## Try two pizzas offline
 
 After Docker setup, run `python3 -B pitzi_web.py --port 8771` and open http://127.0.0.1:8771/.
@@ -41,14 +50,6 @@ the actual menu and prices. No recommendation changes the cart. Choose
 a dish and review the proposed order before applying it.
 
 
-
-## 👩‍💻 Our Team
-
-| Name | GitHub |
-|------|--------|
-| Noam Gan | @NoamGan123 |
-| Yael Avrahami | @YaelAvr |
-| Eden | TBD |
 
 ## What works today
 
