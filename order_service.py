@@ -4,7 +4,7 @@ from secrets import token_urlsafe
 
 from catalog import get_menu, set_topping
 from order_tools import run_tool
-from orders import checkout, get_cart, get_receipt
+from orders import checkout, get_cart, get_receipt, set_quantities
 from pricing import quote
 
 
@@ -66,8 +66,26 @@ class OrderService:
         if not isinstance(session, str) or session not in self._sessions:
             return denied()
         customer = self._sessions[session]
-        if tool in ("get_order_history", "set_quantity", "set_topping"):
-            if tool == "set_topping":
+        if tool in ("get_order_history", "set_quantity", "set_quantities", "set_topping"):
+            if tool == "set_quantities":
+                items = args.get("items")
+                if set(args) != {"items"} or not isinstance(items, list) or not 1 <= len(items) <= 8:
+                    return denied("invalid_args")
+                changes = {}
+                for item in items:
+                    if not isinstance(item, dict) or set(item) != {"code", "quantity"}:
+                        return denied("invalid_args")
+                    code, count = item["code"], item["quantity"]
+                    if (not isinstance(code, str) or code in changes
+                            or type(count) is not int or not 0 <= count <= 20):
+                        return denied("invalid_args")
+                    changes[code] = count
+                try:
+                    set_quantities(self._db, customer, list(changes.items()))
+                except ValueError:
+                    return denied("invalid_args")
+                result = {"ok": True, "items": items, "total_agorot": self._snapshot(session)[1]}
+            elif tool == "set_topping":
                 if set(args) != {"code", "topping", "side"} or not all(
                         isinstance(value, str) for value in args.values()):
                     return denied("invalid_args")

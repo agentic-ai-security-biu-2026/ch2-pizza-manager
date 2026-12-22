@@ -2,7 +2,7 @@
 
 import re
 from copy import deepcopy
-from pitzi_policy import MAX_QUANTITY, DEMO_CODES, DEMO_QUANTITIES, is_tool_allowed
+from pitzi_policy import MAX_LINES, MAX_QUANTITY, DEMO_CODES, DEMO_QUANTITIES, is_tool_allowed
 
 
 SET_QUANTITY_TOOL = {
@@ -48,13 +48,18 @@ def get_tool_definitions(*, include_history: bool) -> list[dict]:
 
 def menu_tools(names):
     """The provider sees public product names and codes, never customer records."""
-    tool = deepcopy(SET_QUANTITY_TOOL)
-    function = tool["function"]
-    function["description"] = "Set the requested quantity of one product. Zero removes it."
-    props = function["parameters"]["properties"]
-    props["code"]["enum"] = list(names)
-    props["quantity"] = {"type": "integer", "minimum": 0, "maximum": MAX_QUANTITY}
-    return [tool]
+    line = deepcopy(SET_QUANTITY_TOOL["function"]["parameters"])
+    line["properties"]["code"]["enum"] = list(names)
+    line["properties"]["quantity"] = {"type": "integer", "minimum": 0, "maximum": MAX_QUANTITY}
+    return [{"type": "function", "function": {
+        "name": "set_quantities",
+        "description": "Set all requested cart lines together. Zero removes one product.",
+        "parameters": {
+            "type": "object", "required": ["items"], "additionalProperties": False,
+            "properties": {"items": {"type": "array", "items": line,
+                                     "minItems": 1, "maxItems": MAX_LINES}},
+        },
+    }}]
 
 
 NUMBERS = dict(zip("zero one two three four five six seven eight nine ten".split(), range(11)))
@@ -68,6 +73,19 @@ def aliases(names):
         result[code] = code
         if not label.endswith("s"):
             result[label + "s"] = code
+    synonyms = {
+        "coke": "cola", "cokes": "cola", "coke zero": "zero", "diet coke": "zero",
+        "garlic breads": "garlic", "margherita pizzas": "pizza", "margherita pizza": "pizza",
+        "personal pizza": "personal", "personal pizzas": "personal", "family margheritas": "pizza",
+        "bianca pizza": "bianca", "mushroom bianca pizzas": "bianca",
+        "penne with rosa sauce": "rosa", "pasta rosa": "rosa", "regular cola": "cola",
+        "tiramisu slices": "tiramisu", "mineral waters": "water",
+        "cheese pizza": "pizza", "cheese pizzas": "pizza", "pizzas margherita": "pizza",
+        "family size pizzas": "pizza", "family size pizza": "pizza",
+        "mushroom bianca pizza": "bianca", "cola zeros": "zero",
+        "french fries": "fries",
+    }
+    result.update({word: code for word, code in synonyms.items() if code in names})
     return result
 
 
@@ -95,3 +113,83 @@ def menu_request(text, names, last):
     if code not in names or quantity is None or not 0 <= quantity <= MAX_QUANTITY:
         return None
     return {"tool": "set_quantity", "args": {"code": code, "quantity": quantity}}
+
+
+def quantities(request):
+    """Compare an entire proposal to the customer's request, independent of row order."""
+    args = request["args"]
+    items = args["items"] if request["tool"] == "set_quantities" else [args]
+    return {row["code"]: row["quantity"] for row in items}
+
+
+def order_hints(text, names, last):
+    """Match the longest dish names first. An unspecified quantity is left to the model."""
+    single = menu_request(text, names, last)
+    if single:
+        return quantities(single)
+    products = aliases(names)
+    # 'four' is also a code. In 'four pizzas' it is a quantity.
+    labels = [name for name in products if name not in NUMBERS]
+    pattern = r"\b(?:" + "|".join(map(re.escape, sorted(labels, key=len, reverse=True))) + r")\b"
+    found = list(re.finditer(pattern, text))
+    if not 1 <= len(found) <= MAX_LINES:
+        return {}
+    hints = {}
+    start = 0
+    removing = False
+    for match in found:
+        code = products[match[0]]
+        if code in hints or code not in names:
+            return {}
+        before = text[start:match.start()].strip()
+        if "..." in before and re.search(r"\.\.\.\s+(?:and|plus|with)\b", before):
+            return {}
+        # Multiple quantity words without a matching item are ambiguous.
+        words = before.split()
+        counts = [int(word) if word.isdigit() else NUMBERS[word] for word in words
+                  if word.isdigit() or word in NUMBERS]
+        if len(counts) > 1 or (counts and counts[0] > MAX_QUANTITY):
+            return {}
+        if "remove" in words:
+            removing = True
+        elif set(words).intersection({"add", "get", "put", "include", "order", "give", "take"}):
+            removing = False
+        if removing:
+            if counts:
+                return {}
+            quantity = 0
+        elif counts:
+            quantity = counts[0]
+        elif "couple" in words or "pair" in words:
+            quantity = 2
+        elif "a" in words or "an" in words:
+            quantity = 1
+        else:
+            quantity = None
+        hints[code] = quantity
+        start = match.end()
+    tail = text[start:].split()
+    if "..." in tail and not all(word in {"...", "thanks", "please"} for word in tail):
+        return {}
+    if any(word.isdigit() or word in NUMBERS or word in ("and", "plus", "with", "remove", "add")
+           for word in tail):
+        return {}
+    return hints
+
+
+def parse_menu_order(text, names, last):
+    """Deterministic local option for common English orders."""
+    single = menu_request(text, names, last)
+    if single:
+        return single
+    hints = order_hints(text, names, last)
+    if not hints or "..." in text:
+        return None
+    if len(hints) == 1 and next(iter(hints.values())) is None:
+        verbs = {"want", "get", "order", "give", "add", "like", "take", "have",
+                 "love", "grab", "craving", "need", "bring"}
+        if not verbs.intersection(text.split()):
+            return None
+    return {"tool": "set_quantities", "args": {"items": [
+        {"code": code, "quantity": 1 if count is None else count} for code, count in hints.items()
+    ]}}

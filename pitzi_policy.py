@@ -37,11 +37,23 @@ def is_request_allowed(request: object) -> bool:
 
 # The full menu is opt-in. The original teaching exercises keep their narrow scope.
 MAX_QUANTITY = 20
+MAX_LINES = 8
 
 
 def allowed_menu_change(request, codes) -> bool:
     if not isinstance(request, dict) or set(request) != {"tool", "args"}:
         return False
+    if request["tool"] == "set_quantities":
+        args = request["args"]
+        if not isinstance(args, dict) or set(args) != {"items"}:
+            return False
+        items = args["items"]
+        if not isinstance(items, list) or not 1 <= len(items) <= MAX_LINES:
+            return False
+        if not all(allowed_menu_change({"tool": "set_quantity", "args": item}, codes)
+                   for item in items):
+            return False
+        return len({item["code"] for item in items}) == len(items)
     if request["tool"] != "set_quantity" or not is_tool_allowed("set_quantity"):
         return False
     args = request["args"]

@@ -3,11 +3,11 @@
 import re
 import subprocess
 
-from pitzi_nebius import ProviderError, safe_words
+from pitzi_nebius import ProviderError, filter_order
 from pitzi_pii import normalized_text, split_request
 from pitzi_policy import allowed_menu_change
 from pitzi_runner import run_worker
-from pitzi_tools import aliases, menu_request
+from pitzi_tools import aliases, menu_request, order_hints, quantities
 
 
 def money(amount):
@@ -44,6 +44,14 @@ class MenuChat:
             return "Invalid selection. Cart unchanged."
         result = self.session.menu_change(request)
         args = request["args"]
+        if request["tool"] == "set_quantities":
+            if (result.get("ok") is not True or result.get("items") != args["items"]
+                    or type(result.get("total_agorot")) is not int):
+                self.last = None
+                return "I couldn't update the selection. Check your cart."
+            changes = quantities(request)
+            self.last = next(iter(changes)) if len(changes) == 1 and all(changes.values()) else None
+            return "Cart updated. " + self.describe(request) + "\nTotal " + money(result["total_agorot"])
         if (result.get("ok") is not True or result.get("code") != args["code"]
                 or result.get("quantity") != args["quantity"]
                 or type(result.get("total_agorot")) is not int):
@@ -53,6 +61,10 @@ class MenuChat:
         name = self.names[args["code"]]
         action = f"{args['quantity']} × {name}" if self.last else f"Removed {name}"
         return f"{action}. Cart total {money(result['total_agorot'])}."
+
+    def describe(self, request):
+        return "\n".join(f"{qty} × {self.names[code]}" if qty else f"Remove {self.names[code]}"
+                         for code, qty in quantities(request).items())
 
     def reply(self, message):
         previous, self.suggestion = self.suggestion, None
@@ -88,33 +100,38 @@ class MenuChat:
                 return self.record(lookup, f"{item['name']} · {money(item['price_agorot'])} "
                                    f"({item['portion']}). {item['description']}.")
             return self.record("[price question]", "Choose a menu item to see its price.")
-        expected = menu_request(text, self.names, self.last)
-        verbs = {"get", "have", "want", "like", "give", "order", "add", "put", "bring", "take", "remove"}
-        flexible = self.provider and verbs.intersection(text.split())
-        if not safe_words(text, self.names) or not (expected or flexible):
+        filtered = filter_order(text, self.names)
+        hints = order_hints(filtered, self.names, self.last) if filtered else {}
+        if not hints:
             self.last = None
-            return self.record("[input withheld]", "Try one item at a time, e.g. '2 Penne Rosa', or open the menu.")
+            return self.record("[input withheld]", "Please specify the dishes and quantities, "
+                               "e.g. 'Two family pizzas and a Coke'. No cart changes.")
+        explicit = menu_request(filtered, self.names, self.last)
         try:
             if self.provider:
-                completion = self.provider.complete(text, self.names, self.last)
+                completion = self.provider.complete(filtered, self.names, self.last)
                 turn = {"products": self.names, "completion": completion}
             else:
-                turn = {"products": self.names, "text": text, "last": self.last}
+                turn = {"products": self.names, "text": filtered, "last": self.last}
             output = run_worker(turn, docker=self.chat.docker_agent)
             request = output.get("request")
-            if (set(output) != {"request"} or not allowed_menu_change(request, self.names)
-                    or (expected and request != expected)):
+            if set(output) != {"request"} or not allowed_menu_change(request, self.names):
                 raise ValueError
-            if self.provider:
-                # Every external suggestion requires separate, visible customer consent.
+            proposed = quantities(request)
+            if (proposed.keys() != hints.keys() or any(
+                    (count is not None and proposed[code] != count)
+                    or (count is None and proposed[code] == 0)
+                    for code, count in hints.items())):
+                raise ValueError
+            if self.provider or not explicit or len(proposed) > 1:
                 self.suggestion = request
-                args = request["args"]
-                change = f"Set {self.names[args['code']]} to {args['quantity']}?"
-                answer = change + " Choose Apply change to update the cart."
+                answer = ("Review the new quantities:\n" + self.describe(request)
+                          + "\nChoose Apply change to update the cart.")
             else:
                 answer = self.change(request)
         except ProviderError as error:
             answer = str(error)
         except (OSError, subprocess.SubprocessError, ValueError, RecursionError):
-            answer = "I couldn't verify a single menu change. Cart unchanged."
-        return self.record(text, answer)
+            self.last = None
+            answer = "I couldn't verify the whole order. Please clarify the items. Cart unchanged."
+        return self.record(filtered, answer)

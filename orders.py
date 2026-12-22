@@ -140,19 +140,26 @@ def open_database(path: Path | str) -> sqlite3.Connection:
 
 def set_quantity(db: sqlite3.Connection, customer_id: str, code: str, quantity: int) -> None:
     """Set an absolute quantity. Setting it twice has the same effect as once."""
-    if type(quantity) is not int or quantity < 0:
-        raise ValueError("Use a whole number of 0 or more.")
+    set_quantities(db, customer_id, [(code, quantity)])
+
+
+def set_quantities(db: sqlite3.Connection, customer_id: str, changes: list[tuple[str, int]]) -> None:
+    """Write all selected lines in one transaction. An invalid line rolls back the entire edit."""
     with db:
-        if not db.execute("SELECT 1 FROM menu WHERE code = ?", (code,)).fetchone():
-            raise ValueError("Unknown item. Choose an item from the menu.")
-        if quantity == 0:
-            db.execute("DELETE FROM cart_items WHERE customer_id = ? AND code = ?",
-                       (customer_id, code))
-        else:
-            db.execute("""
-                INSERT INTO cart_items (customer_id, code, quantity) VALUES (?, ?, ?)
-                ON CONFLICT(customer_id, code) DO UPDATE SET quantity = excluded.quantity
-            """, (customer_id, code, quantity))
+        db.execute("BEGIN IMMEDIATE")
+        for code, quantity in changes:
+            if type(quantity) is not int or quantity < 0:
+                raise ValueError("Use a whole number of 0 or more.")
+            if not db.execute("SELECT 1 FROM menu WHERE code = ?", (code,)).fetchone():
+                raise ValueError("Unknown item. Choose an item from the menu.")
+            if quantity == 0:
+                db.execute("DELETE FROM cart_items WHERE customer_id = ? AND code = ?",
+                           (customer_id, code))
+            else:
+                db.execute("""
+                    INSERT INTO cart_items (customer_id, code, quantity) VALUES (?, ?, ?)
+                    ON CONFLICT(customer_id, code) DO UPDATE SET quantity = excluded.quantity
+                """, (customer_id, code, quantity))
 
 
 def get_cart(db: sqlite3.Connection, customer_id: str) -> list[CartLine]:

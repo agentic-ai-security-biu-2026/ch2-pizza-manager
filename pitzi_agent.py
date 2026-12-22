@@ -7,7 +7,7 @@ from pitzi_llm import ToolUnavailable, mock_model, propose_action
 from pitzi_pii import SAFE_REQUESTS
 from pitzi_policy import allowed_menu_change, is_request_allowed
 from pitzi_response import MultipleToolCalls, load_object, parse_completion
-from pitzi_tools import get_tool_definitions, menu_request
+from pitzi_tools import get_tool_definitions, parse_menu_order
 
 
 def plan(turn: dict) -> dict:
@@ -39,7 +39,7 @@ def plan_menu(turn):
     """Pure planner. The connector and credentials stay outside the archive."""
     names = turn["products"]
     if set(turn) == {"products", "text", "last"}:
-        request = menu_request(turn["text"], names, turn["last"])
+        request = parse_menu_order(turn["text"], names, turn["last"])
     elif set(turn) == {"products", "completion"}:
         proposal = parse_completion(turn["completion"])
         if isinstance(proposal, str):

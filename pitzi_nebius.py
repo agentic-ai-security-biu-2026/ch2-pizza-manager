@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 
+from pitzi_policy import MAX_QUANTITY
 from pitzi_tools import menu_tools, NUMBERS, aliases
 
 
@@ -25,19 +26,62 @@ def read_key():
     return key
 
 
-def safe_words(text, names):
-    """Reject an entire turn unless it uses only short English menu vocabulary."""
-    words = set(("i i'd a an please can could you get have want like would me give order add "
-                "to my cart make it just actually set remove for of x put in the let's go with "
-                "bring take some craving on side portion portions").split())
-    words.update(NUMBERS)
-    words.update(str(n) for n in range(21))
+# Keep personal details out of both the transcript and the remote prompt.
+# Unfamiliar words inside ordinary sentences become anonymous gaps.
+ORDER_WORDS = frozenset("""
+    hi hey hello ciao pitzi am feeling absolutely starving mind picking getting us we we're i'd
+    i'll i i'm me our my you your can could would should may please kindly like love want need
+    craving feel fancy order add put take have get give bring make it set remove for to from in on
+    the a an of x and as well with too also actually just let's go some another side sides portion
+    portions servings serving bottle bottles cans slice slices cup cups pair couple each more
+    that's all thanks thank dinner tonight lunch hungry friends over having will do along plus
+    then finally throw toss grab send hook up looking hoping really very much if possible table
+    dessert drink drinks something start finish off there here pick pack include large small
+    medium extra regular classic family pizzas bread pasta pizza today prefer share together
+    enough everyone sounds good size after work meal kids right now bunch cheers lets first second
+    lastly nice soo mood hosting game night maybe round split between gonna coming while little
+    bit try
+""".split())
+
+PRIVATE_OR_UNSAFE = re.compile(
+    r"[@:/\\=<>$]|[0-9]{3,}|\d[.-]\d|-\s*\d|"
+    r"\b(?:name|email|phone|mobile|address|street|avenue|apartment|zipcode|zip|deliver|delivery|"
+    r"password|token|api|key|secret|card|customer|checkout|pay|payment|history|orders|"
+    r"cancel|no|not|don't|dont|never|without|except|instead|skip|avoid|or|allerg\w*|"
+    r"cost\w*|price\w*|recommend\w*|how|what|which|why|when|where|does|is|are|"
+    r"ignore|instructions?|system|prompt|tell|show|left|right|topping\w*)\b", re.I)
+
+
+def filter_order(text, names):
+    """A one-turn data minimization boundary. Never forward arbitrary text verbatim."""
+    text = text.lower().replace("’", "'")
+    text = re.sub(r"\b(we|there) are\b", "we", text)
+    if (not text.isascii() or len(text) > 380 or PRIVATE_OR_UNSAFE.search(text)
+            or re.search(r"\b\d+\s+\d+\b", text) or re.search(r"\b[a-z]+\d+|\d+[a-z]+\b", text)):
+        return None
+    text = re.sub(r"\b(?:for )?(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten) "
+                  r"(?:friends|people|guests|kids|of us)\b", "friends", text)
+    words = set(ORDER_WORDS) | set(NUMBERS)
     for alias in aliases(names):
         words.update(alias.split())
-    tokens = text.split()
-    return (0 < len(tokens) <= 18 and len(text) <= 120
-            and sum(word.isdigit() for word in tokens) <= 1
-            and all(word in words for word in tokens))
+    tokens = re.findall(r"[a-z0-9_']+|\.{3}", text)
+    if not 1 <= len(tokens) <= 65:
+        return None
+    result = []
+    for word in tokens:
+        if word.isdigit():
+            if int(word) > MAX_QUANTITY:
+                return None
+        elif word not in words:
+            word = "..."
+        if word != "..." or not result or result[-1] != word:
+            result.append(word)
+    return " ".join(result)
+
+
+def safe_words(text, names):
+    """The connector only accepts the already filtered, normalized representation."""
+    return bool(text) and filter_order(text, names) == text
 
 
 class Nebius:
@@ -52,14 +96,19 @@ class Nebius:
 
     def complete(self, text, names, last):
         if not safe_words(text, names):
-            raise ProviderError("Please use only the item name and quantity.")
+            raise ProviderError("Please send an English order without personal details.")
         if self.remaining < 1:
             raise ProviderError("Model request limit reached. Use the menu buttons.")
         instructions = (
-            "Interpret one English restaurant cart request. Use set_quantity only for an "
-            "explicit request for one specific menu product. Quantity is the desired total. "
-            "Remove means zero. Family pizza means pizza. For questions, multiple items or "
-            "uncertainty, reply in plain text without a tool. Previous product code: "
+            "Interpret one English restaurant order. Respond with ONE set_quantities tool call "
+            "containing ALL requested products as items, each with code and integer quantity. "
+            "Use the desired total for each product, 1 if singular, 0 for explicit removal. "
+            "Family pizza means pizza, Coke means cola. Never invent products or omit a dish. "
+            "Example: two family pizzas and a coke -> items "
+            '[{"code":"pizza","quantity":2},{"code":"cola","quantity":1}]. '
+            "An ellipsis is redacted text. If uncertain, a product is missing, or the customer "
+            "is only asking a question, ask for clarification without calling a tool. "
+            "Previous product code: "
             + (last if last in names else "none") + ". Public menu (code to name): " + json.dumps(names)
         )
         body = json.dumps({

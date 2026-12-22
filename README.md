@@ -54,8 +54,12 @@ offline. OpenShell is not active.
 **Browse menu** shows all 56 dishes across eight categories. Search, add or
 remove items and set toppings from the cart for eligible pizzas. All pizzas
 of a given code share their toppings. Use `menu`, `price Cola`, `2 Penne Rosa`,
-`Just one`, `1 Cola`, `remove rosa` or `cart`. Chat sets a line quantity
-(0–20) one item per turn. The menu buttons increment or decrement it.
+`Just one`, `1 Cola`, `remove rosa` or `cart`. Chat sets absolute counts (0–20) for up to eight distinct products per turn.
+Try “Hey Pitzi, could I have two family pizzas, a Coke and garlic bread please?”
+Review all three lines, then choose **Apply change**. The local checkout should show
+₪115. The service writes every requested change in one SQLite transaction.
+An invalid item cancels the entire edit. Orders still require separate confirmation.
+Use **Choose toppings** for extras. The menu buttons increment or decrement a line.
 The checkout applies automatic discounts. Coupons and delivery settings
 remain available in the terminal checkout. The menu chat also runs with
 `python3 -B pitzi_chat.py --full-menu --demo-as dana --docker-agent`.
@@ -76,11 +80,13 @@ attempts per server process and resets at restart. It cannot enforce an account
 spend limit. Only the host connector contacts the
 [Nebius API](https://docs.tokenfactory.nebius.com/quickstart). It sends the
 public product names and codes, an optional recent product code and a
-vocabulary-limited request. Use fictional data only. The isolated worker
+filtered English request. The host recognizes product names and common aliases
+such as Coke. Unknown words are masked, and ambiguous counts or likely private
+details may cause the host to ask for clarification. Use fictional data only. The isolated worker
 parses the completion. The host checks the proposal and requires **Apply
 change** before mutating the cart. **Confirm demo order** remains separate.
 Menu buttons, history, toppings and checkout do not make provider calls.
-The automated tests use simulated responses. A live request is a separate check.
+The automated tests simulate the provider. A live multi-item request is a separate check.
 
 For a separate local process without Docker isolation, run
 `python3 -B pitzi_web.py --local-process`. For a terminal walkthrough, run

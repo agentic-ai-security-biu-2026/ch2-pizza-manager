@@ -150,3 +150,29 @@ class PresentationTests(unittest.TestCase):
         self.post("rosa 0", "/quantity")
         self.assertEqual(self.post(good["suggestion"], "/apply")["total"], 0)
         self.assertEqual(provider.complete.call_count, 2)
+
+    def test_multi_item_review_apply_and_confirm(self):
+        order = "Hey Pitzi, could I have two family pizzas, a Coke and garlic bread please?"
+        draft = self.post(order)
+        self.assertEqual(draft["lines"], [])
+        self.assertIsNone(draft["review_id"])
+        self.assertIsNotNone(draft["suggestion"])
+        self.assertIn("1 × Garlic Bread", draft["messages"][-1]["content"])
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual(cart["total"], 11500)
+        self.assertEqual({i["code"]: i["quantity"] for i in cart["lines"]},
+                         {"pizza": 2, "cola": 1, "garlic": 1})
+        self.assertEqual(len(order_history(self.db, "C001")), 1)
+        saved = self.post(cart["review_id"], "/confirm")
+        self.assertEqual(saved["receipt"]["total_agorot"], 11500)
+        self.assertEqual(saved["lines"], [])
+        self.assertEqual(len(order_history(self.db, "C001")), 2)
+        self.assertEqual(self.post(draft["suggestion"], "/apply")["lines"], [])
+
+    def test_edit_invalidates_multi_item_suggestion(self):
+        proposal = self.post("two family pizzas and a Coke")
+        self.assertIsNotNone(proposal["suggestion"])
+        self.post("cola 3", "/quantity")
+        result = self.post(proposal["suggestion"], "/apply")
+        self.assertEqual(result["total"], 3000)
+        self.assertEqual(len(result["lines"]), 1)
