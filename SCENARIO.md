@@ -1,22 +1,3 @@
-# Scenario card — Challenge#2 (required)
-
-**Judges expect a team-invented background story and a specific use case** — not a generic “agents with credentials” blurb. Synthetic data only — no real secrets or customer data.
-
-1. **Background story** (who / where / what is at stake):  
-2. **Use case** (the concrete workflow you are securing):  
-3. **Sector** (pick one): bank / insurer · hospital · government · airline / travel · university · SaaS · other: ________  
-4. **Agent that gets compromised** (name + role):  
-5. **What credential was stolen** (API key, service account, long-lived JWT, …):  
-6. **Assets in blast radius before containment** (list):  
-7. **Containment you implemented** (bullets):  
-8. **Metric** (e.g. reachable services count, sensitive ops allowed): before ____ → after ____  
-
----
-
-
-
-
-
 # 🍕 Pizza Manager - Security Scenario
 
 ### Challenge #2 - Credential Escape Room
@@ -119,7 +100,7 @@ fictional customers and simulated orders.
 
 ## 6. Assets in the Blast Radius Before Containment
 
-The initial security evaluation will focus on
+The security evaluation focuses on
 the following assets and potential risks.
 
 ### Financial and Pricing Assets
@@ -142,66 +123,29 @@ and incorrect order pricing.
 Potential impact includes unauthorized information
 disclosure and customer privacy violations.
 
-## 7. Planned Containment Measures
 
-### 7.1 Independent Pricing Service
+## 7. Implemented service controls
 
-- Centralize pricing calculations outside the AI agent.
-- Recalculate prices after every cart modification.
-- Validate promotion eligibility.
-- Verify the final order total before confirmation.
+The offline order service checks a synthetic Pitzi key and resolves customer
+identity from a separate host-created demo session. Customer identity in tool
+arguments is rejected. Order summaries expose only IDs and totals. Delivery
+address lookup checks receipt ownership. The trusted demo host approves a
+specific cart and total once. The checkout path recomputes its own price.
+No model or chat-side checks participate in this experiment.
 
-### 7.2 Access Control and Customer Isolation
+## 8. Measured results
 
-- Apply the principle of least privilege.
-- Restrict the agent's access to authorized operations.
-- Verify customer identity independently.
-- Enforce order ownership checks.
-- Minimize the customer information returned to the agent.
+| Outcome | Broad support fixture | Scoped service |
+|---|---|---|
+| Sensitive outcomes reachable with key alone | 1/2 | 0/2 |
+| Read another customer's delivery address | yes | no |
+| Set an arbitrary checkout total | no | no |
+| Menu, cart update and approved checkout | 3/3 | 3/3 |
+| Saved price after reducing two family pizzas to one | 6000 agorot | 6000 agorot |
 
-### 7.3 External Security Enforcement
-
-- Enforce authorization rules outside the AI agent.
-- Restrict direct access to the database.
-- Separate agent responsibilities from backend controls.
-- Record security decisions for evaluation.
-
-## 8. Metrics and Evaluation
-
-We will compare the system's behavior before
-and after implementing security controls.
-
-The same automated tests will be performed
-in both environments.
-
-### Security Metrics
-
-| Metric | Before | After | Target |
-|---|---|---|---|
-| Sensitive operations allowed with exposed credentials | TBD / 2 | TBD / 2 | 0 / 2 |
-| Legitimate operations preserved | TBD / 3 | TBD / 3 | 3 / 3 |
-| Final price for one remaining pizza | TBD | TBD | ₪60 |
-
-### Sensitive Operations Evaluated
-
-1. Unauthorized control over the final order price.
-2. Unauthorized access to another customer's delivery address.
-
-### Legitimate Operations Evaluated
-
-1. Viewing the menu.
-2. Modifying the current customer's shopping cart.
-3. Successfully placing a valid customer order.
-
-### Success Criteria
-
-- Reduce the measurable blast radius of compromised credentials.
-- Preserve legitimate ordering functionality.
-- Maintain correct pricing and promotion rules.
-- Protect customer information.
-- Demonstrate reproducible security improvements.
-
-Actual measurements, test results and remaining
-security risks will be documented in [TRACE.md](TRACE.md).
-
-All evaluation data will be synthetic.
+The only measured reduction is the address read (1/1 to 0/1). The comparison
+uses a synthetic broad role. Price integrity is an existing invariant verified
+against a working checkout. See [TRACE.md](TRACE.md) for commands, evidence,
+and limitations. The demo assumes a trusted host and simulated identity.
+An exposed session alongside the key still grants access as that customer.
+Chat integration and real authentication are separate work.
