@@ -10,7 +10,7 @@ from pitzi_pii import normalized_text, split_request
 from pitzi_policy import MAX_QUANTITY, allowed_menu_change
 from pitzi_response import safe_question
 from pitzi_runner import run_worker
-from pitzi_tools import GNOCCHI_NAME_ALIASES, NUMBERS, aliases, menu_request, order_hints, quantities
+from pitzi_tools import GNOCCHI_NAME_ALIASES, NUMBERS, aliases, catalog_order, menu_request, order_hints, quantities
 
 
 MENU_CATEGORIES = {
@@ -324,6 +324,14 @@ class MenuChat:
             return self.record("Cart change", str(error))
         except (ValueError, OSError, RecursionError, subprocess.SubprocessError):
             return self.record("Cart change", "Could not verify the change. Cart unchanged.")
+        # Exact catalog requests need no probabilistic interpretation. Keep the
+        # same explicit review and service authorization in model-enabled mode.
+        direct = catalog_order(text, self.names) if self.provider else None
+        if direct and allowed_menu_change(direct, self.names):
+            self.snapshot = self.session.review()
+            self.suggestion = direct
+            return self.record(text, "Review your selection:\n" + self.describe(direct)
+                               + "\nChoose Apply change to update the cart.")
         self.studio.sync(self.session.review()[0])
         try:
             custom = self.studio.parse(text)

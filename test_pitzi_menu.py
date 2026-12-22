@@ -6,7 +6,7 @@ from pitzi_agent import plan_menu
 from pitzi_demo import DemoSession, demo_database
 from pitzi_nebius import Nebius, ProviderError, safe_words
 from pitzi_policy import allowed_menu_change
-from pitzi_tools import menu_request
+from pitzi_tools import catalog_order, menu_request
 
 
 class MenuTests(unittest.TestCase):
@@ -19,6 +19,7 @@ class MenuTests(unittest.TestCase):
                 self.assertTrue(safe_words(text, names))
                 request = menu_request(text, names, None)
                 self.assertEqual(request["args"], {"code": code, "quantity": 2})
+                self.assertEqual(catalog_order(text, names), request)
                 self.assertEqual(plan_menu({"text": text, "products": names, "last": None}),
                                  {"request": request})
                 self.assertTrue(session.menu_change(request)["ok"])

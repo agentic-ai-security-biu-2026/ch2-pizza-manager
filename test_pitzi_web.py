@@ -158,9 +158,10 @@ class PresentationTests(unittest.TestCase):
         for message in ("price cola", "Dana, 0500000000, two cola", "checkout", "history"):
             self.assertEqual(self.post(message)["quantity"], 0)
         provider.complete.assert_not_called()
-        bad = self.post("Two Penne Rosa")
+        # Free phrasing still uses the model and rejects a different product.
+        bad = self.post("I'm craving two Penne Rosa tonight")
         self.assertIsNone(bad["suggestion"])
-        good = self.post("Two Penne Rosa")
+        good = self.post("I'm craving two Penne Rosa tonight")
         self.assertEqual(good["quantity"], 0)
         self.assertIsNotNone(good["suggestion"])
         self.assertIsNone(good["review_id"])
@@ -169,6 +170,41 @@ class PresentationTests(unittest.TestCase):
         self.post("rosa 0", "/quantity")
         self.assertEqual(self.post(good["suggestion"], "/apply")["total"], 0)
         self.assertEqual(provider.complete.call_count, 2)
+
+    def test_every_catalog_item_is_orderable_with_model_enabled_and_no_calls_left(self):
+        from unittest.mock import Mock
+        provider = Mock(model="fixture", remaining=0)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        menu = self.post("")["menu"]
+        self.assertEqual(len(menu), 56)
+        for item in menu:
+            with self.subTest(product=item["name"]):
+                draft = self.post("one " + item["name"])
+                self.assertIsNotNone(draft["suggestion"], draft["messages"][-1]["content"])
+                self.assertEqual(draft["lines"], [])
+                self.assertIn("1 × " + item["name"], draft["messages"][-1]["content"])
+                cart = self.post(draft["suggestion"], "/apply")
+                self.assertEqual([(row["code"], row["quantity"]) for row in cart["lines"]], [(item["code"], 1)])
+                if item["code"] == "confit":
+                    self.assertEqual(cart["total"], 7400)
+                self.assertEqual(self.post(item["code"] + " 0", "/quantity")["lines"], [])
+        provider.complete.assert_not_called()
+        provider.customize.assert_not_called()
+        provider.followup.assert_not_called()
+        provider.clarify.assert_not_called()
+
+    def test_catalog_list_is_reviewed_without_model_calls(self):
+        from unittest.mock import Mock
+        provider = Mock(model="fixture", remaining=0)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        draft = self.post("Could you please get me one Garlic Confit Pizza and one Pesto and Tomato Pizza and two Penne Rosa?")
+        self.assertIsNotNone(draft["suggestion"])
+        self.assertEqual(draft["lines"], [])
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual({row["code"]: row["quantity"] for row in cart["lines"]},
+                         {"confit": 1, "pesto": 1, "rosa": 2})
+        provider.complete.assert_not_called()
+        provider.customize.assert_not_called()
 
     def test_multi_item_review_apply_and_confirm(self):
         order = "Hey Pitzi, could I have two family pizzas, a Coke and garlic bread please?"

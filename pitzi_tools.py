@@ -69,14 +69,17 @@ GNOCCHI_NAME_ALIASES = frozenset(("4 cheese gnocchi", "4 cheese nioki", "four ch
                                   "four cheese gnoki", "4 cheese gnoki", "nioki", "gnoki"))
 
 
-def aliases(names):
-    result = {"family pizza": "pizza", "family pizzas": "pizza", "pizzas": "pizza"}
+def aliases(names, *, catalog_only=False):
+    result = {} if catalog_only else {"family pizza": "pizza", "family pizzas": "pizza", "pizzas": "pizza"}
     for code, name in names.items():
         label = name.lower()
         result[label] = code
-        result[code] = code
+        if not catalog_only:
+            result[code] = code
         if not label.endswith("s"):
             result[label + "s"] = code
+    if catalog_only:
+        return result
     synonyms = {
         "coke": "cola", "cokes": "cola", "coke zero": "zero", "diet coke": "zero",
         "garlic breads": "garlic", "margherita pizzas": "pizza", "margherita pizza": "pizza",
@@ -95,11 +98,11 @@ def aliases(names):
     return result
 
 
-def menu_request(text, names, last):
+def menu_request(text, names, last, *, catalog_only=False):
     """Resolve explicit quantities and full product names. Never drop unknown words."""
-    products = aliases(names)
+    products = aliases(names, catalog_only=catalog_only)
     original = text
-    text = re.sub(r"^(?:please |can i (?:get|have) |could you |i would like |i'd like |i want )", "", text)
+    text = re.sub(r"^(?:please |(?:can|could) i (?:get|have) |could you |i would like |i'd like |i want |i'll have )", "", text)
     ordered = text != original
     text = re.sub(r"(?: to my cart)?(?: please)?$", "", text)
     followup = re.fullmatch(r"(?:actually )?(?:make it |just |make it just )(\w+)", text)
@@ -121,6 +124,50 @@ def menu_request(text, names, last):
     if code not in names or quantity is None or not 0 <= quantity <= MAX_QUANTITY:
         return None
     return {"tool": "set_quantity", "args": {"code": code, "quantity": quantity}}
+
+
+def catalog_order(text, names):
+    """Recognize complete orders written with exact public catalog names."""
+    text = re.sub(r"^(?:(?:hey pitzi|hi pitzi|hello pitzi) )+", "", text)
+    text = re.sub(r"^(?:(?:i want|i'd like|i would like) to (?:order|get|have)|"
+                  r"(?:can|could|would) you(?: please)? (?:(?:get|bring|give) (?:me|us)|add)) ",
+                  "order ", text)
+    single = menu_request(text, names, None, catalog_only=True)
+    if single:
+        return single
+    # Match the entire list, including product names containing "and".
+    text = re.sub(r"^(?:(?:please|i want|i would like|i'd like|i'll have|can i get|can i have|"
+                  r"could i get|could i have|could you add|add|order) )+", "", text).removesuffix(" please")
+    products = aliases(names, catalog_only=True)
+    if not products:
+        return None
+    count = r"(?:[0-9]{1,2}|" + "|".join(NUMBERS) + r"|a|an)"
+    product_names = "|".join(map(re.escape, sorted(products, key=len, reverse=True)))
+    line = re.compile(r"(" + count + r") (" + product_names + r")(?=$| )")
+    position, items = 0, {}
+    while position < len(text):
+        match = line.match(text, position)
+        if match is None:
+            return None
+        word, name = match.groups()
+        quantity = int(word) if word.isdigit() else NUMBERS.get(word, 1)
+        code = products[name]
+        if code in items or not 1 <= quantity <= MAX_QUANTITY or len(items) >= MAX_LINES:
+            return None
+        items[code] = quantity
+        position = match.end()
+        if position == len(text):
+            break
+        separator = re.match(r" (?:and |plus |also )?", text[position:])
+        if separator is None:
+            return None
+        position += len(separator[0])
+        if position == len(text):
+            return None
+    if len(items) < 2:
+        return None
+    return {"tool": "set_quantities", "args": {"items": [
+        {"code": code, "quantity": quantity} for code, quantity in items.items()]}}
 
 
 def quantities(request):
