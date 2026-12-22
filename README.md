@@ -174,10 +174,15 @@ Back up your local `pizzeria.db` before starting the new version. Run
 `python3 main.py` to upgrade saved menu labels and receipts to English.
 The in-memory demo and tests do not upgrade your local database.
 
-### Team setup
+### Clone the hackathon submission
 
-Clone `NoamGan123/pizza-manager` once, or run `git pull --ff-only` on a clean
-`main` branch. Run the commands below from the `pizza-manager` directory.
+```bash
+git clone https://github.com/agentic-ai-security-biu-2026/ch2-pizza-manager.git
+cd ch2-pizza-manager
+```
+
+If you already cloned the submission repository, run `git pull --ff-only` on a
+clean `main` branch. Run the commands below from the repository root.
 
 The [organizers' lab](lab/README.md) is included as regular files under `lab/`
 with its [Apache 2.0 license](lab/LICENSE). No second clone or submodule is
@@ -273,6 +278,6 @@ category and topping eligibility refresh when the app starts.
 
 ## Submission demo
 
-The team still needs to add a public slide or recording link showing the
-baseline, the control, the measured change and the remaining risk.
+The approved [demo slides (PDF)](docs/Pitzi-hackathon-demo.pdf) show the
+baseline, the defense, the measured change and the remaining risk.
 See [SUBMIT.md](SUBMIT.md) for the submission repository and tag.
