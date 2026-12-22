@@ -29,7 +29,7 @@ and apply it to see the backend total change from ₪39 to ₪78.
 “Add another Coke” increases its quantity. “Replace one Coke with lemonade”
 exchanges one drink. Ambiguous replacements are clarified before a call.
 The same contextual path uses the Nebius connector when model mode is enabled.
-Exact catalog names and quantities are recognized locally and offered for review even in model mode. All 56 products remain orderable if the provider is unavailable.
+Model mode sends orders to the LLM first. Exact catalog names and quantities provide independent verification and a labeled local fallback if the provider is unavailable or its answer fails verification. All 56 products remain orderable. For unfamiliar safe food requests the connector preserves likely menu misspellings and supplies the public menu and current cart to the model. Any proposed action must pass the server's validation and customer review.
 The offline demo requires no provider key. See [lesson 24](docs/README.md#lesson-24).
 
 

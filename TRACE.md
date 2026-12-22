@@ -94,3 +94,15 @@ recognized follow-up. A model response with the wrong quantity was rejected
 before the cart changed. The latest baseline and containment rerun returned
 the same counts above (1/1 sensitive reads to 0/1; 3/3 legitimate operations).
 These tests do not add new measured probe outcomes.
+
+## Final menu and language interpretation tests
+
+The updated integrated suite passed 175 tests, including all 56 catalog
+products in model-enabled mode with a simulated provider, an exact-match
+fallback after a wrong proposal, and a general menu spelling error. Three
+targeted HTTP integration tests passed again with Docker and a mocked
+provider transport. The baseline and contained probes were re-run: 1/1
+versus 0/1 sensitive reads, with 3/3 legitimate operations in both cases.
+The model's input and output remain constrained to a public menu, safe
+order context and authorized proposals. Customer review is required before
+applying model proposals, especially when language is unfamiliar.

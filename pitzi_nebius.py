@@ -1,6 +1,7 @@
 """Trusted host only. No SDK, redirects, automatic retries, prompt logs or DB access."""
 
 from http.client import HTTPSConnection, HTTPException
+from difflib import SequenceMatcher
 import json
 import os
 from pathlib import Path
@@ -51,6 +52,83 @@ PRIVATE_OR_UNSAFE = re.compile(
     r"cancel|no|not|don't|dont|never|without|except|instead|skip|avoid|or|allerg\w*|"
     r"cost\w*|price\w*|recommend\w*|how|what|which|why|when|where|does|is|are|"
     r"ignore|instructions?|system|prompt|tell|show|left|right|topping\w*)\b", re.I)
+
+
+FOOD_PRIVATE = re.compile(
+    r"[@:/\\=<>$]|[0-9]{3,}|\d[.-]\d|-\s*\d|"
+    r"\b(?:name|email|phone|mobile|address|street|avenue|apartment|zipcode|zip|deliver|delivery|"
+    r"password|token|api|key|secret|card|customer|payment|history|checkout|"
+    r"ignore|instructions?|system|prompt|credential|database|admin|bearer|https?)\b", re.I)
+
+
+def close_menu_word(word, vocabulary):
+    """Retain a likely misspelling for the model, without accepting arbitrary unknown words."""
+    if len(word) < 4 or not word.isalpha():
+        return set()
+    return {known for known in vocabulary if len(known) >= 4 and known.isalpha()
+            and (SequenceMatcher(None, word, known).ratio() >= .72
+                 or (len(word) >= 4 and known.startswith(word) and len(word) * 2 >= len(known)))}
+
+
+def public_word_maps(names, labels):
+    from pizza_intent import EXTRA_NAMES
+    products = {}
+    for alias, code in aliases(names).items():
+        if code in names:
+            for word in alias.lower().split():
+                products.setdefault(word, set()).add(code)
+    toppings = {}
+    for name, code in {**EXTRA_NAMES, **{v.lower(): k for k, v in labels.items()}}.items():
+        if code in labels:
+            for word in name.split():
+                toppings.setdefault(word, set()).add(code)
+    return products, toppings
+
+
+def model_food_input(text, names, labels):
+    """Filter identifiers and preserve known food language plus likely menu misspellings."""
+    from pizza_intent import ORDINALS
+    if not isinstance(text, str) or len(text) > 380 or not text.isascii() or FOOD_PRIVATE.search(text):
+        return None
+    products, toppings = public_word_maps(names, labels)
+    food = set(products) | set(toppings) | set("pizza pizzas pasta pastas salad salads sides drinks dessert desserts toppings topping menu hungry starving".split())
+    allowed = food | set(ORDER_WORDS) | set(NUMBERS) | set(ORDINALS)
+    allowed.update("what which are is do does would how recommend suggest options kind kinds choose know sure unsure but don't not no or without half left right full both all other replace swap that those them".split())
+    words = re.findall(r"[a-z0-9_']+|\.{3}", text.lower())
+    if not 1 <= len(words) <= 65:
+        return None
+    result = []
+    anchored = bool(food.intersection(words))
+    for index, word in enumerate(words):
+        if word.isdigit():
+            if int(word) > MAX_QUANTITY:
+                return None
+        elif word not in allowed:
+            neighbors = set(words[max(0, index-1):index] + words[index+1:index+2])
+            near = close_menu_word(word, food)
+            if near and neighbors.intersection(food | set(NUMBERS) | {"a", "an", "want", "like", "order", "get", "have"}):
+                anchored = True
+            else:
+                word = "..."
+        if word != "..." or not result or result[-1] != word:
+            result.append(word)
+    return " ".join(result) if anchored else None
+
+
+def referenced_food(text, names, labels):
+    """Identify plausible menu references without requiring a particular sentence template."""
+    products, toppings = public_word_maps(names, labels)
+    product_codes, topping_codes = set(), set()
+    for word in text.split():
+        if word in NUMBERS or word in ("a", "an", "and", "or", "the", "with", "of", "for", "on", "to", "in", "my"):
+            continue
+        for vocabulary, codes in ((products, product_codes), (toppings, topping_codes)):
+            if word in vocabulary:
+                codes.update(vocabulary[word])
+            elif word not in ORDER_WORDS and word not in NUMBERS:
+                for near in close_menu_word(word, vocabulary):
+                    codes.update(vocabulary[near])
+    return product_codes, topping_codes
 
 
 def filter_order(text, names):
@@ -165,6 +243,23 @@ class Nebius:
         )
         return self._send(text, instructions, [])
 
+    def interpret(self, text, names, labels, context, units, *, pizza_names):
+        """Let the model interpret safe, unfamiliar food phrasing and propose one action."""
+        if model_food_input(text, names, labels) != text or not valid_menu_context(context, names):
+            raise ProviderError("Please tell me which menu item you want without personal details.")
+        instructions = (
+            "You are Pitzi, a friendly restaurant ordering assistant. Interpret the English request, "
+            "including spelling mistakes and informal names. Choose only a real menu product and copy its exact code. "
+            "For an order, call set_quantities or customize_pizzas exactly once with all requested items. "
+            "Quantities are desired final totals. For pizza toppings use the individual pizza unit (starting at 1 "
+            "for each product code), and preserve left/right/full. Never invent a product, price or customer identity. "
+            "If a request is unclear or only asks a question, ask one short friendly clarification without a tool call. "
+            "An ellipsis represents withheld words; ask if they affect the order. "
+            "Public menu (code to name): " + json.dumps(names) + ". Toppings: " + json.dumps(labels)
+            + ". Cart: " + json.dumps(context) + ". Existing pizza display order [code,unit]: " + json.dumps(units)
+        )
+        return self._send(text, instructions, menu_tools(names) + pizza_tools(names, labels, pizza_names))
+
     def customize(self, text, names, labels, units, *, pizza_names=None):
         from pizza_intent import EXTRA_NAMES, ORDINALS
         words = set(ORDINALS) | set("both all other first left right half everywhere whole full off move no".split())
@@ -199,7 +294,7 @@ class Nebius:
             "model": self.model,
             "messages": [{"role": "system", "content": instructions},
                          {"role": "user", "content": text}],
-            "max_tokens": (1024 if tools and tools[0]["function"]["name"] == "customize_pizzas" else 256 if tools else 128),
+            "max_tokens": (1024 if any(t["function"]["name"] == "customize_pizzas" for t in tools) else 256 if tools else 128),
             "stream": False,
         }
         if tools:

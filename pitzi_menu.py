@@ -5,7 +5,7 @@ import subprocess
 
 from pizza_intent import PizzaStudio, Clarify
 from pitzi_context import FollowupClarification, followup_request, menu_context
-from pitzi_nebius import ProviderError, clarification_input, filter_order
+from pitzi_nebius import ProviderError, clarification_input, filter_order, model_food_input, referenced_food
 from pitzi_pii import normalized_text, split_request
 from pitzi_policy import MAX_QUANTITY, allowed_menu_change
 from pitzi_response import safe_question
@@ -140,6 +140,64 @@ class MenuChat:
             output = run_worker({"products": self.names, "completion": raw}, docker=self.chat.docker_agent)
             return safe_question(output.get("question")) or fallback
         except (ProviderError, TypeError, ValueError, OSError, RecursionError, subprocess.SubprocessError):
+            return fallback
+
+    def catalog_preview(self, request, reason=None):
+        self.snapshot = self.session.review()
+        self.suggestion = request
+        prefix = reason + "\n" if reason else ""
+        return prefix + "Review your selection:\n" + self.describe(request) + "\nChoose Apply change to update the cart."
+
+    def model_language_proposal(self, text):
+        """An unfamiliar food request can reach the model even if local parsing failed."""
+        if not self.provider:
+            return None
+        safe = model_food_input(text, self.names, self.studio.labels)
+        if (not safe or "..." in safe or re.search(r"\b(?:what|which|recommend|price|cost|how|no|not|don't|without|or|allerg\w*)\b", safe)
+                or not (re.search(r"\b(?:want|like|order|add|get|have|take|bring|give|craving|need|replace|swap)\b", safe)
+                        or re.match(r"(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|a|an) ", safe))):
+            return None
+        snapshot = self.session.review()
+        self.studio.sync(snapshot[0])
+        context = menu_context(snapshot[0], self.last)
+        fallback = "Could you clarify the dish, quantity or toppings you want? I haven't changed your cart."
+        try:
+            raw = self.provider.interpret(safe, self.names, self.studio.labels, context, self.studio.units,
+                                          pizza_names=self.studio.types)
+            output = run_worker({"products": self.names, "completion": raw}, docker=self.chat.docker_agent)
+            if set(output) == {"question"} and safe_question(output["question"]):
+                return output["question"]
+            request = output.get("request")
+            if set(output) != {"request"} or not allowed_menu_change(request, self.names):
+                return fallback
+            products, toppings = referenced_food(safe, self.names, self.studio.labels)
+            proposed = quantities(request)
+            if not set(proposed).issubset(products):
+                return fallback
+            if any(count == 0 for count in proposed.values()) and not re.search(r"\b(?:remove|replace|swap)\b", safe):
+                return fallback
+            counts = [int(word) if word.isdigit() else NUMBERS[word] for word in safe.split()
+                      if word.isdigit() or word in NUMBERS]
+            if len(proposed) == 1 and len(counts) == 1 and not re.search(r"\b(?:more|another|replace|swap|remove)\b", safe):
+                code, quantity = next(iter(proposed.items()))
+                count_is_in_name = any(value == counts[0] and name in self.names[code].lower().split()
+                                       for name, value in NUMBERS.items())
+                if not count_is_in_name and quantity != counts[0]:
+                    return fallback
+            if request["tool"] == "customize_pizzas":
+                args = request["args"]
+                units = self.studio.after(args["items"])
+                if any(edit["code"] not in self.studio.types or (edit["code"], edit["unit"]) not in units
+                       or edit["topping"] not in self.studio.labels or edit["topping"] not in toppings
+                       for edit in args["extras"]):
+                    return fallback
+                return self.review_pizza_proposal(request)
+            self.snapshot = snapshot
+            self.suggestion = request
+            return "Review your selection:\n" + self.describe(request) + "\nChoose Apply change to update the cart."
+        except ProviderError as error:
+            return str(error)
+        except (TypeError, ValueError, OSError, RecursionError, subprocess.SubprocessError):
             return fallback
 
     def describe(self, request):
@@ -324,14 +382,11 @@ class MenuChat:
             return self.record("Cart change", str(error))
         except (ValueError, OSError, RecursionError, subprocess.SubprocessError):
             return self.record("Cart change", "Could not verify the change. Cart unchanged.")
-        # Exact catalog requests need no probabilistic interpretation. Keep the
-        # same explicit review and service authorization in model-enabled mode.
+        # The model interprets food orders when available. Exact catalog matches
+        # are independent verification and a safe fallback when it is unavailable.
         direct = catalog_order(text, self.names) if self.provider else None
-        if direct and allowed_menu_change(direct, self.names):
-            self.snapshot = self.session.review()
-            self.suggestion = direct
-            return self.record(text, "Review your selection:\n" + self.describe(direct)
-                               + "\nChoose Apply change to update the cart.")
+        if direct and allowed_menu_change(direct, self.names) and self.provider.remaining == 0:
+            return self.record(text, self.catalog_preview(direct, "The model limit is reached; I found this in the menu."))
         self.studio.sync(self.session.review()[0])
         try:
             custom = self.studio.parse(text)
@@ -343,7 +398,8 @@ class MenuChat:
         except Clarify as error:
             question = str(error)
             if not question.startswith("Which pizza"):
-                question = self.flexible_pizza_proposal(text) or self.model_question(text, question)
+                question = (self.flexible_pizza_proposal(text) or self.model_language_proposal(text)
+                            or self.model_question(text, question))
             return self.record("Pizza request", question)
         except ProviderError as error:
             return self.record("Pizza request", str(error))
@@ -376,6 +432,13 @@ class MenuChat:
             return self.record("[price question]", "Choose a menu item to see its price.")
         filtered = filter_order(text, self.names)
         hints = order_hints(filtered, self.names, self.last) if filtered else {}
+        if direct:
+            hints = quantities(direct)
+        broader = model_food_input(text, self.names, self.studio.labels) if self.provider else None
+        if self.provider and not direct and (not hints or (filtered and "..." in filtered and broader != filtered)):
+            interpretation = self.model_language_proposal(text)
+            if interpretation:
+                return self.record("Restaurant request", interpretation)
         if not hints:
             self.last = None
             answer = self.model_question(text, "I'd love to help! Which menu item and quantity would you like?")
@@ -389,7 +452,8 @@ class MenuChat:
                 turn = {"products": self.names, "text": filtered, "last": self.last}
             output = run_worker(turn, docker=self.chat.docker_agent)
             if set(output) == {"question"} and safe_question(output["question"]):
-                return self.record(filtered, output["question"])
+                return self.record(filtered, self.catalog_preview(direct, "The model requested clarification; I found this exact selection in the menu.")
+                                   if direct else output["question"])
             request = output.get("request")
             if (set(output) != {"request"} or not allowed_menu_change(request, self.names)
                     or request["tool"] == "customize_pizzas"):
@@ -408,8 +472,10 @@ class MenuChat:
             else:
                 answer = self.change(request)
         except ProviderError as error:
-            answer = str(error)
+            answer = (self.catalog_preview(direct, "The model is unavailable; I found this exact selection in the menu.")
+                      if direct else str(error))
         except (OSError, subprocess.SubprocessError, ValueError, RecursionError):
             self.last = None
-            answer = "I couldn't verify the whole order. Please clarify the items. Cart unchanged."
+            answer = (self.catalog_preview(direct, "I couldn't verify the model response; I found this exact selection in the menu.")
+                      if direct else "I couldn't verify the whole order. Please clarify the items. Cart unchanged.")
         return self.record(filtered, answer)

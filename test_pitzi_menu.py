@@ -92,3 +92,11 @@ class MenuTests(unittest.TestCase):
                 model.clarify(text, {"pizza": "Family Margherita"}, {"olives": "Green olives"},
                               {"cart": {}, "focus": None})
         connection.assert_not_called()
+
+    def test_model_language_filter_retains_menu_typo_but_not_unknown_personal_text(self):
+        from pitzi_nebius import model_food_input
+        names = {"calzone": "Chocolate Calzone", "pizza": "Family Margherita"}
+        filtered = model_food_input("hey jennifer i want one chocolate calzon", names, {})
+        self.assertIn("chocolate calzon", filtered)
+        self.assertNotIn("jennifer", filtered)
+        self.assertIsNone(model_food_input("my email is jane@example.invalid i want pizza", names, {}))

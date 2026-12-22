@@ -221,6 +221,72 @@ class PresentationTests(unittest.TestCase):
         provider.complete.assert_not_called()
         provider.clarify.assert_not_called()
 
+    def test_model_is_first_choice_for_every_exact_catalog_product(self):
+        from unittest.mock import Mock
+        from test_pitzi_multi import completion
+        provider = Mock(model="fixture", remaining=20)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        for item in self.post("")["menu"]:
+            with self.subTest(item=item["name"]):
+                provider.complete.return_value = completion({"tool": "set_quantities", "args": {
+                    "items": [{"code": item["code"], "quantity": 1}]}})
+                draft = self.post("one " + item["name"])
+                self.assertIsNotNone(draft["suggestion"])
+                self.assertNotIn("I found this", draft["messages"][-1]["content"])
+                cart = self.post(draft["suggestion"], "/apply")
+                self.assertEqual([(row["code"], row["quantity"]) for row in cart["lines"]], [(item["code"], 1)])
+                self.post(item["code"] + " 0", "/quantity")
+        self.assertEqual(provider.complete.call_count, 56)
+
+    def test_known_nickname_uses_model_first_and_exact_fallback_if_it_is_wrong(self):
+        from pitzi_nebius import Nebius
+        from test_pitzi_multi import completion
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=2)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        wrong = {"tool": "set_quantities", "args": {"items": [{"code": "pizza", "quantity": 1}]}}
+        correct = {"tool": "set_quantities", "args": {"items": [{"code": "sweet", "quantity": 1}]}}
+        with patch("pitzi_nebius.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.side_effect = [completion(wrong).encode(), completion(correct).encode()]
+            first = self.post("i want one choco pizza")
+            self.assertIn("couldn't verify the model response", first["messages"][-1]["content"])
+            self.assertIn("Chocolate Pizza", first["messages"][-1]["content"])
+            self.assertEqual(first["lines"], [])
+            second = self.post("i want one choco pizza")
+            self.assertIsNotNone(second["suggestion"])
+            self.assertNotIn("couldn't verify", second["messages"][-1]["content"])
+            body = json.loads(connection.return_value.request.call_args.args[2])
+            self.assertEqual(body["messages"][1]["content"], "i want one choco pizza")
+            cart = self.post(second["suggestion"], "/apply")
+            self.assertEqual(connection.return_value.request.call_count, 2)
+        self.assertEqual([(row["code"], row["quantity"]) for row in cart["lines"]], [("sweet", 1)])
+
+    def test_unrecognized_spelling_is_interpreted_by_model_not_a_manual_alias(self):
+        from pitzi_nebius import Nebius
+        from test_pitzi_multi import completion
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=2)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        wrong = {"tool": "set_quantities", "args": {"items": [{"code": "cola", "quantity": 1}]}}
+        good = {"tool": "set_quantities", "args": {"items": [{"code": "calzone", "quantity": 1}]}}
+        with patch("pitzi_nebius.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.side_effect = [completion(wrong).encode(), completion(good).encode()]
+            refused = self.post("I want one chocolate calzon")
+            self.assertIsNone(refused["suggestion"])
+            draft = self.post("I want one chocolate calzon")
+            self.assertIsNotNone(draft["suggestion"])
+            self.assertEqual(draft["lines"], [])
+            body = json.loads(connection.return_value.request.call_args.args[2])
+            self.assertEqual(body["messages"][1]["content"], "i want one chocolate calzon")
+            self.assertEqual({tool["function"]["name"] for tool in body["tools"]},
+                             {"set_quantities", "customize_pizzas"})
+            cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual([(row["code"], row["quantity"]) for row in cart["lines"]], [("calzone", 1)])
+
     def test_multi_item_review_apply_and_confirm(self):
         order = "Hey Pitzi, could I have two family pizzas, a Coke and garlic bread please?"
         draft = self.post(order)
