@@ -31,7 +31,9 @@ class PizzaStudio:
         """Only take complete menu clauses at the end of a topping request."""
         items = []
         product_aliases = aliases(self.names)
-        for separator in reversed(list(re.finditer(r" (?:and|plus|also) ", toppings))):
+        toppings = toppings.removesuffix(" also")
+        separators = r" (?:(?:and )?(?:can|could) i (?:get|have)|and|plus|also) "
+        for separator in reversed(list(re.finditer(separators, toppings))):
             clause = toppings[separator.end():]
             request = menu_request(clause, self.names, None)
             if not request and clause in product_aliases and clause not in self.aliases:
@@ -62,6 +64,7 @@ class PizzaStudio:
                              for i in range(1, counts[c] + 1)])
 
     def parse(self, text):
+        text = re.sub(r"\bhlaf\b", "half", text)
         pending, self.pending = self.pending, None
         if pending and re.fullmatch(r"(?:pizza *)?#?\d+|(?:the )?(?:first|second|third)(?: pizza)?", text):
             text = pending + " on " + (("pizza " + text) if text.lstrip("#").isdigit() else text)
@@ -100,7 +103,7 @@ class PizzaStudio:
         for index, phrase in enumerate(pieces):
             remove = phrase.startswith(("remove ", "no ", "take off ")) or phrase.endswith(" off")
             left, right = "left" in phrase.split(), "right" in phrase.split()
-            if (left and right) or (remove and (left or right)) or (phrase.startswith("move ") and not (left or right or "full" in phrase)):
+            if (remove and (left or right)) or (phrase.startswith("move ") and not (left or right or "full" in phrase)):
                 raise Clarify("Please choose one side or remove the topping.")
             side = "off" if remove else "left" if left else "right" if right else "full"
             numbers = re.findall(r"\bpizza *#?(\d+)\b", phrase)
@@ -109,9 +112,26 @@ class PizzaStudio:
             both = re.search(r"\b(both|all) pizzas\b", phrase)
             ingredient = re.sub(r"^(?:add|put|move|remove|no|take off) ", "", phrase)
             ingredient = re.sub(r"\bpizza *#?\d+\b", "", ingredient)
-            ingredient = re.sub(r"\b(?:the|to|from|of|on|for|side|sides|half|left|right|full|off|whole|everywhere|both|all|pizzas?|"
+            ingredient = re.sub(r"\b(?:the|to|from|of|on|for|side|sides|half|full|off|whole|everywhere|both|all|pizzas?|"
                                 + "|".join(ORDINALS) + r")\b", " ", ingredient)
-            ingredients = " ".join(ingredient.split()).split(" and ")
+            ingredient = " ".join(ingredient.split())
+            if left and right:
+                # Both directions require an explicit ingredient group for each side.
+                leading = re.fullmatch(r"(left|right) (.+?) (?:and )?(left|right) (.+)", ingredient)
+                trailing = re.fullmatch(r"(.+?) (left|right) (?:and )?(.+?) (left|right)", ingredient)
+                if phrase.split().count("left") != 1 or phrase.split().count("right") != 1:
+                    raise Clarify("Please specify the topping for each half separately.")
+                if leading:
+                    groups = [(leading[1], leading[2]), (leading[3], leading[4])]
+                elif trailing:
+                    groups = [(trailing[2], trailing[1]), (trailing[4], trailing[3])]
+                else:
+                    raise Clarify("Please specify the topping for each half separately.")
+            else:
+                ingredient = re.sub(r"\b(?:left|right)\b", " ", ingredient)
+                groups = [(side, " ".join(ingredient.split()))]
+            topping_groups = [(direction, names.split(" and ")) for direction, names in groups]
+            ingredients = [name for _, names in topping_groups for name in names]
             if not all(x in self.aliases for x in ingredients):
                 if items or any(x in phrase.split() for x in ("mushrooms", "olives", "toppings")):
                     raise Clarify("Please specify the topping and pizza number separately.")
@@ -136,6 +156,7 @@ class PizzaStudio:
                 question = "remove {} from" if remove else "add {} to"
                 raise Clarify("Which pizza would you like to " + question.format(" and ".join(ingredients)) + "?")
             for code, unit in chosen:
-                for name in ingredients:
-                    edits.append(dict(code=code, unit=unit, topping=self.aliases[name], side=side))
+                for direction, names in topping_groups:
+                    for name in names:
+                        edits.append(dict(code=code, unit=unit, topping=self.aliases[name], side=direction))
         return {"tool": "customize_pizzas", "args": {"items": items, "extras": edits}}

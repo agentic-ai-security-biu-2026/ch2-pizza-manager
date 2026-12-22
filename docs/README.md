@@ -844,4 +844,12 @@ python3 pitzi_chat.py --docker-agent --demo-as dana --trace
 
 המחיר הכולל לסל הריק הוא 134 ₪ אחרי ההחלה. תרחיש שבו המודל משמיט את הקולה נחסם. הוספת מוצרים רגילים בתום המשפט נתמכת, וניסוחים אחרים עשויים לדרוש הבהרה. עברו 157 בדיקות ושלוש בדיקות ממוקדות עם Docker ותגובה מדומה.
 
+### שתי תוספות בשני חצאים
+
+נוסף תרחיש הבדיקה של נועם:
+
+> one pizza with half left mushroom hlaf right olives can i get two cokes also?
+
+המפענח מתקן את שגיאת ההקלדה הנקודתית hlaf ל־half, מפריד את שתי התוספות לפי הצד ואת המשקאות לפי הכמות. המודל מתבקש להחזיר פטריות בצד left, זיתים בצד right ושתי קולות. לאחר אישור, הקופה מחזירה 88 ₪. אם הצדדים אינם משויכים לתוספות ברורות, פיצי מבקש הבהרה. עברו 158 בדיקות, כולל בדיקה ממוקדת עם Docker ותשובת מודל מדומה.
+
 [חזרה ל־README הראשי](../README.md) · [ריפו הצוות](https://github.com/NoamGan123/pizza-manager) · [קוד ההתחלה](https://github.com/agentic-ai-security-biu-2026/starter-ch2-credential-escape) · [המעבדה המקורית](https://github.com/agentic-ai-security-biu-2026/lab)

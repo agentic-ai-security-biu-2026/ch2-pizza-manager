@@ -115,7 +115,7 @@ class Nebius:
 
     def customize(self, text, names, labels, units, *, pizza_names=None):
         from pizza_intent import EXTRA_NAMES, ORDINALS
-        words = set(ORDINALS) | set("both all other first left right everywhere whole full off move no".split())
+        words = set(ORDINALS) | set("both all other first left right half everywhere whole full off move no".split())
         for value in [*names.values(), *labels.values(), *EXTRA_NAMES]:
             words.update(value.lower().split())
         for alias in aliases(names):
@@ -130,6 +130,7 @@ class Nebius:
             "including drinks, pasta, sides and desserts. For topping-only changes use items []. "
             "extras lists only pizza toppings for each targeted pizza. Use off for removal, "
             "full unless a side is named. Both pizzas means two edits. Olives means olives, "
+            "For different toppings on the left and right halves, keep each topping's direction separately. "
             "extra cheese means mozzarella. For two pizzas one with X and the other with Y, "
             "use items [{\"code\":\"pizza\",\"quantity\":2}] and units 1 and 2. "
             "If the same sentence also says 'and two cokes', include {\"code\":\"cola\",\"quantity\":2} in items. "

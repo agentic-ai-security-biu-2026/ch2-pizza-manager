@@ -298,6 +298,33 @@ class PresentationTests(unittest.TestCase):
             self.assertIsNone(refused["suggestion"])
             self.assertEqual(refused["lines"], cart["lines"])
 
+    def test_half_and_half_pizza_with_drinks_and_typo(self):
+        from pitzi_nebius import Nebius
+        from test_pitzi_multi import completion
+
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=1)
+        text = "one pizza with half left mushroom hlaf right olives can i get two cokes also?"
+        request = {"tool": "customize_pizzas", "args": {
+            "items": [{"code": "pizza", "quantity": 1}, {"code": "cola", "quantity": 2}],
+            "extras": [{"code": "pizza", "unit": 1, "topping": "mushrooms", "side": "left"},
+                       {"code": "pizza", "unit": 1, "topping": "olives", "side": "right"}]}}
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        with patch.object(provider, "_send", return_value=completion(request)) as send:
+            draft = self.post(text)
+            self.assertIsNotNone(draft["suggestion"])
+            self.assertEqual(draft["lines"], [])
+            self.assertIn("half right olives", send.call_args.args[0])
+            self.assertIn("Mushrooms · left", draft["messages"][-1]["content"])
+            self.assertIn("Green olives · right", draft["messages"][-1]["content"])
+            cart = self.post(draft["suggestion"], "/apply")
+            self.assertEqual(send.call_count, 1)
+        lines = {line["code"]: line for line in cart["lines"]}
+        self.assertEqual(lines["cola"]["quantity"], 2)
+        self.assertEqual({extra["code"]: extra["side"] for extra in lines["pizza"]["extras"]},
+                         {"mushrooms": "left", "olives": "right"})
+        self.assertEqual(cart["total"], 8800)
+
     def test_invalid_extra_rollback_and_scoping(self):
         from order_service import OrderService
         service = OrderService(self.db, "test-only")
