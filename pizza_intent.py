@@ -1,7 +1,7 @@
 """Resolve English topping targets using the same ordered units as the pizza tabs."""
 import re
 
-from pitzi_tools import menu_request
+from pitzi_tools import aliases, menu_request
 
 ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
 EXTRA_NAMES = {
@@ -20,11 +20,30 @@ class Clarify(ValueError):
 
 class PizzaStudio:
     def __init__(self, items, toppings):
+        self.names = {k: v["name"] for k, v in items.items()}
         self.types = {k: v["name"] for k, v in items.items() if v["can_customize"]}
         self.labels = {t["code"]: t["name"] for t in toppings}
         self.aliases = {**EXTRA_NAMES, **{name.lower(): code for code, name in self.labels.items()}}
         self.units = []
         self.pending = None
+
+    def split_other_items(self, toppings):
+        """Only take complete menu clauses at the end of a topping request."""
+        items = []
+        product_aliases = aliases(self.names)
+        for separator in reversed(list(re.finditer(r" (?:and|plus|also) ", toppings))):
+            clause = toppings[separator.end():]
+            request = menu_request(clause, self.names, None)
+            if not request and clause in product_aliases and clause not in self.aliases:
+                request = menu_request("a " + clause, self.names, None)
+            if not request or request["args"]["code"] in self.types:
+                break
+            item = request["args"]
+            if any(previous["code"] == item["code"] for previous in items):
+                raise Clarify("Please give one total quantity for each menu item.")
+            items.append(item)
+            toppings = toppings[:separator.start()]
+        return toppings, list(reversed(items))
 
     def sync(self, lines):
         current = [(line.code, i) for line in lines if line.code in self.types
@@ -56,7 +75,8 @@ class PizzaStudio:
             request = menu_request(head, self.types, None)
             if request and request["args"]["code"] in self.types:
                 items = [request["args"]]
-                body = rest
+                body, other_items = self.split_other_items(rest)
+                items.extend(other_items)
         if not items and not re.match(r"^(add|put|move|remove|no|take off) ", body):
             if not re.search(r"\b(left|right|everywhere|full|off|whole|both)\b", body):
                 return None
@@ -74,7 +94,7 @@ class PizzaStudio:
         if items:
             options = [u for u in units if u[0] == items[0]["code"]]
         edits = []
-        pieces = re.split(r" (?:and )?(?:the )?(?:other|second)(?: pizza)? with ", body)
+        pieces = re.split(r" (?:and )?(?:the )?(?:other(?: one| pizza)?|second(?: pizza)?|one) with ", body)
         if len(pieces) > 2 or (len(pieces) == 2 and len(options) != 2):
             raise Clarify("Please specify each pizza by number.")
         for index, phrase in enumerate(pieces):
@@ -85,7 +105,7 @@ class PizzaStudio:
             side = "off" if remove else "left" if left else "right" if right else "full"
             numbers = re.findall(r"\bpizza *#?(\d+)\b", phrase)
             numbers += [str(i+1) for i, word in enumerate(ORDINALS)
-                        if re.search(r"\b" + word + r" pizza\b", phrase)]
+                        if re.search(r"\b" + word + r"(?: pizza)?\b", phrase)]
             both = re.search(r"\b(both|all) pizzas\b", phrase)
             ingredient = re.sub(r"^(?:add|put|move|remove|no|take off) ", "", phrase)
             ingredient = re.sub(r"\bpizza *#?\d+\b", "", ingredient)

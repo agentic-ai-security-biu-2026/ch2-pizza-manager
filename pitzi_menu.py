@@ -53,7 +53,9 @@ class MenuChat:
         result = self.session.menu_change(request)
         args = request["args"]
         if request["tool"] == "customize_pizzas":
-            if not result.get("ok") or result.get("extras") != args["extras"]:
+            if (result.get("ok") is not True or result.get("items") != args["items"]
+                    or result.get("extras") != args["extras"]
+                    or type(result.get("total_agorot")) is not int):
                 return "Pizza change rejected. Check your cart."
             self.last = None
             return "Pizzas updated. Cart total " + money(result["total_agorot"])
@@ -85,13 +87,14 @@ class MenuChat:
         args = expected["args"]
         units = self.studio.after(args["items"])
         if self.provider:
-            raw = self.provider.customize(self.studio.message, self.studio.types, self.studio.labels, units)
-            output = run_worker({"products": self.studio.types, "completion": raw},
+            raw = self.provider.customize(self.studio.message, self.names, self.studio.labels, units,
+                                          pizza_names=self.studio.types)
+            output = run_worker({"products": self.names, "completion": raw},
                                 docker=self.chat.docker_agent)
             request = output.get("request")
-            if (not allowed_menu_change(request, self.studio.types)
+            if (set(output) != {"request"} or not allowed_menu_change(request, self.names)
                     or request["tool"] != "customize_pizzas"
-                    or request["args"]["items"] != args["items"]
+                    or quantities(request) != quantities(expected)
                     or sorted(request["args"]["extras"], key=edit_key) != sorted(args["extras"], key=edit_key)):
                 raise ValueError
         lines = [self.describe(expected)] if args["items"] else []

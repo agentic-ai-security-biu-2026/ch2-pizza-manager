@@ -249,6 +249,55 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(self.post(cart["review_id"], "/confirm")["receipt"]["total_agorot"], 11400)
         self.assertEqual(provider.customize.call_count, 2)
 
+    def test_custom_pizzas_and_drinks_in_one_model_proposal(self):
+        from pitzi_nebius import Nebius
+        from test_pitzi_multi import completion
+
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=2)
+        edits = [{"code": "pizza", "unit": unit, "topping": extra, "side": "full"}
+                 for unit, extra in [(1, "mushrooms"), (2, "olives"), (2, "corn")]]
+        pizza = {"code": "pizza", "quantity": 2}
+        cola = {"code": "cola", "quantity": 2}
+        bad = {"tool": "customize_pizzas", "args": {"items": [pizza], "extras": edits}}
+        good = {"tool": "customize_pizzas", "args": {"items": [cola, pizza], "extras": edits}}
+        text = "I want two pizzas, one with mushrooms and the other with olives and corn and two cokes"
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        with patch.object(provider, "_send", side_effect=[completion(bad), completion(good)]) as send:
+            omitted = self.post(text)
+            self.assertIsNone(omitted["suggestion"])
+            self.assertEqual(omitted["lines"], [])
+            draft = self.post(text)
+            self.assertIsNotNone(draft["suggestion"])
+            self.assertIn("2 × Cola", draft["messages"][-1]["content"])
+            self.assertEqual(draft["lines"], [])
+            sent_text, _, tools = send.call_args.args
+            self.assertIn("two cokes", sent_text)
+            properties = tools[0]["function"]["parameters"]["properties"]
+            self.assertIn("cola", properties["items"]["items"]["properties"]["code"]["enum"])
+            self.assertNotIn("cola", properties["extras"]["items"]["properties"]["code"]["enum"])
+            cart = self.post(draft["suggestion"], "/apply")
+            self.assertEqual(send.call_count, 2)
+        lines = {line["code"]: line for line in cart["lines"]}
+        self.assertEqual(lines["cola"]["quantity"], 2)
+        self.assertEqual(lines["pizza"]["unit_totals"], [6800, 4600])
+        self.assertEqual(cart["total"], 13400)
+
+    def test_offline_custom_pizzas_with_multiple_side_dishes(self):
+        text = ("I want two pizzas, one with mushrooms and the other one with olives and corn "
+                "and two cokes and one garlic bread")
+        draft = self.post(text)
+        self.assertIsNotNone(draft["suggestion"])
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual({line["code"]: line["quantity"] for line in cart["lines"]},
+                         {"pizza": 2, "cola": 2, "garlic": 1})
+        self.assertEqual(cart["total"], 14900)
+        for unsupported in ("I want two pizzas with mushrooms on the first and olives on the second",
+                            text + " and three cola"):
+            refused = self.post(unsupported)
+            self.assertIsNone(refused["suggestion"])
+            self.assertEqual(refused["lines"], cart["lines"])
+
     def test_invalid_extra_rollback_and_scoping(self):
         from order_service import OrderService
         service = OrderService(self.db, "test-only")

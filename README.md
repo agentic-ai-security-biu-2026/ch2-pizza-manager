@@ -12,6 +12,7 @@ Bar-Ilan University | Red Hat | Nebius
 After Docker setup, run `python3 -B pitzi_web.py --port 8771` and open http://127.0.0.1:8771/.
 Start with an empty cart and send “I want two pizzas, one with mushrooms and the other with olives and corn.”
 Check the proposal, choose **Apply change**, then switch between Pizza 1 and Pizza 2.
+For a mixed order, start with an empty cart and send “I want two pizzas, one with mushrooms and the other with olives and corn and two cokes”. Review the two pizzas and two colas together (₪134 after approval).
 Try “Add mushrooms.” and reply “Pizza 2” when asked. **Confirm demo order** is a separate decision.
 
 Chat uses the server's current cart. A single `customize_pizzas` proposal can include quantities and toppings.

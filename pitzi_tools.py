@@ -194,10 +194,10 @@ def parse_menu_order(text, names, last):
         {"code": code, "quantity": 1 if count is None else count} for code, count in hints.items()
     ]}}
 
-def pizza_tools(names, toppings):
+def pizza_tools(names, toppings, pizza_names=None):
     tool = menu_tools(names)[0]
     function = tool["function"]
-    function.update(name="customize_pizzas", description="Propose pizza quantities and individual extras together.")
+    function.update(name="customize_pizzas", description="Propose all requested menu quantities and individual pizza extras together.")
     params = function["parameters"]
     params["required"].append("extras")
     params["properties"]["items"]["minItems"] = 0
@@ -206,7 +206,7 @@ def pizza_tools(names, toppings):
         "items": {"type": "object", "additionalProperties": False,
                   "required": ["code", "unit", "topping", "side"],
                   "properties": {
-                      "code": {"type": "string", "enum": list(names)},
+                      "code": {"type": "string", "enum": list(names if pizza_names is None else pizza_names)},
                       "unit": {"type": "integer", "minimum": 1, "maximum": MAX_QUANTITY},
                       "topping": {"type": "string", "enum": list(toppings)},
                       "side": {"type": "string", "enum": ["full", "left", "right", "off"]}}}}
