@@ -106,3 +106,12 @@ versus 0/1 sensitive reads, with 3/3 legitimate operations in both cases.
 The model's input and output remain constrained to a public menu, safe
 order context and authorized proposals. Customer review is required before
 applying model proposals, especially when language is unfamiliar.
+
+## Interactive recommendations
+
+The integrated suite passed 178 tests. Three recommendation scenarios also
+passed with the Docker planner and mock provider transport. The recommendation
+path exposes only read-only category and item suggestion tools, validates
+returned public codes, and renders prices from the local catalog. A model
+response attempting a cart mutation on this path was denied. The service
+probe was re-run without changing the baseline/contained metrics.

@@ -32,6 +32,15 @@ The same contextual path uses the Nebius connector when model mode is enabled.
 Model mode sends orders to the LLM first. Exact catalog names and quantities provide independent verification and a labeled local fallback if the provider is unavailable or its answer fails verification. All 56 products remain orderable. For unfamiliar safe food requests the connector preserves likely menu misspellings and supplies the public menu and current cart to the model. Any proposed action must pass the server's validation and customer review.
 The offline demo requires no provider key. See [lesson 24](docs/README.md#lesson-24).
 
+### Try a recommendation
+
+Ask “I'm hungry, what would you recommend?” and reply “mmm pasta”.
+In model mode, read-only recommendation tools allow the model to ask for
+a preference or select a public menu category or dish. The host displays
+the actual menu and prices. No recommendation changes the cart. Choose
+a dish and review the proposed order before applying it.
+
+
 
 ## 👩‍💻 Our Team
 

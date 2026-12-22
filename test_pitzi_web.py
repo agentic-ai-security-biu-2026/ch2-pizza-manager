@@ -287,6 +287,74 @@ class PresentationTests(unittest.TestCase):
             cart = self.post(draft["suggestion"], "/apply")
         self.assertEqual([(row["code"], row["quantity"]) for row in cart["lines"]], [("calzone", 1)])
 
+    def test_recommendation_dialogue_asks_preference_then_lists_actual_pastas(self):
+        from pitzi_nebius import Nebius
+        from test_pitzi_multi import completion
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=2)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        question = "Would you prefer pizza, pasta or salad?"
+        question_response = json.dumps({"choices": [{"finish_reason": "stop", "message": {
+            "role": "assistant", "content": question}}]})
+        category = {"tool": "show_category", "args": {"category": "pasta"}}
+        with patch("pitzi_nebius.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.side_effect = [question_response.encode(), completion(category).encode()]
+            first = self.post("I'm hungry, what would you recommend?")
+            self.assertEqual(first["messages"][-1]["content"], question)
+            self.assertEqual(first["remaining"], 1)
+            self.assertEqual(first["lines"], [])
+            second = self.post("mmm pasta")
+            self.assertIn("Which pasta would you like?", second["messages"][-1]["content"])
+            self.assertIn("Penne Rosa · ₪39.00", second["messages"][-1]["content"])
+            self.assertIn("Four Cheese Gnocchi · ₪49.00", second["messages"][-1]["content"])
+            self.assertEqual(second["remaining"], 0)
+            self.assertEqual(second["lines"], [])
+            self.assertIsNone(second["suggestion"])
+            body = json.loads(connection.return_value.request.call_args.args[2])
+            self.assertEqual(body["messages"][1]["content"], "mmm pasta")
+            self.assertEqual({tool["function"]["name"] for tool in body["tools"]},
+                             {"show_category", "recommend_items"})
+            self.assertNotIn("Dana", json.dumps(body))
+            draft = self.post("Penne Rosa please")
+            self.assertIsNotNone(draft["suggestion"])
+            self.assertEqual(draft["lines"], [])
+            cart = self.post(draft["suggestion"], "/apply")
+            self.assertEqual(cart["total"], 3900)
+            self.assertEqual(connection.return_value.request.call_count, 2)
+
+    def test_recommendations_are_read_only_and_remain_in_selected_category(self):
+        from pitzi_nebius import Nebius
+        from test_pitzi_multi import completion
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=3)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        category = {"tool": "show_category", "args": {"category": "pasta"}}
+        forbidden = {"tool": "set_quantities", "args": {"items": [{"code": "rosa", "quantity": 2}]}}
+        choices = {"tool": "recommend_items", "args": {"codes": ["rosa", "alfredo"]}}
+        with patch("pitzi_nebius.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.side_effect = [completion(category).encode(), completion(forbidden).encode(), completion(choices).encode()]
+            first = self.post("What pasta would you recommend?")
+            self.assertIn("Penne Rosa", first["messages"][-1]["content"])
+            denied = self.post("something creamy")
+            self.assertIsNone(denied["suggestion"])
+            self.assertEqual(denied["lines"], [])
+            recommended = self.post("something creamy")
+            self.assertIn("Creamy Mushroom Penne · ₪42.00", recommended["messages"][-1]["content"])
+            self.assertIn("Penne Rosa · ₪39.00", recommended["messages"][-1]["content"])
+            self.assertIsNone(recommended["suggestion"])
+            self.assertEqual(recommended["lines"], [])
+
+    def test_recommendation_dialogue_works_without_provider(self):
+        first = self.post("I'm hungry, what would you recommend?")
+        self.assertIn("prefer pizza, pasta", first["messages"][-1]["content"])
+        pasta = self.post("mmm pasta")
+        self.assertIn("Which pasta would you like?", pasta["messages"][-1]["content"])
+        self.assertEqual(pasta["lines"], [])
+
     def test_multi_item_review_apply_and_confirm(self):
         order = "Hey Pitzi, could I have two family pizzas, a Coke and garlic bread please?"
         draft = self.post(order)

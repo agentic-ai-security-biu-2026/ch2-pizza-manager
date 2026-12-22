@@ -9,7 +9,7 @@ import re
 
 from pitzi_context import followup_request, valid_menu_context
 from pitzi_policy import MAX_QUANTITY
-from pitzi_tools import menu_tools, pizza_tools, NUMBERS, aliases
+from pitzi_tools import menu_tools, pizza_tools, recommendation_tools, NUMBERS, aliases
 
 
 class ProviderError(Exception):
@@ -91,9 +91,9 @@ def model_food_input(text, names, labels):
     if not isinstance(text, str) or len(text) > 380 or not text.isascii() or FOOD_PRIVATE.search(text):
         return None
     products, toppings = public_word_maps(names, labels)
-    food = set(products) | set(toppings) | set("pizza pizzas pasta pastas salad salads sides drinks dessert desserts toppings topping menu hungry starving".split())
+    food = set(products) | set(toppings) | set("pizza pizzas pasta pastas salad salads sides drinks dessert desserts toppings topping menu food eat meal hungry starving recommend recommendation recommendations suggest suggestions prefer preference creamy light spicy cheesy vegetarian vegan sweet savory hearty fresh".split())
     allowed = food | set(ORDER_WORDS) | set(NUMBERS) | set(ORDINALS)
-    allowed.update("what which are is do does would how recommend suggest options kind kinds choose know sure unsure but don't not no or without half left right full both all other replace swap that those them".split())
+    allowed.update("what which are is do does would how recommend suggest options kind kinds choose know sure unsure but don't not no or without half left right full both all other replace swap that those them mmm hmm hm rather feeling".split())
     words = re.findall(r"[a-z0-9_']+|\.{3}", text.lower())
     if not 1 <= len(words) <= 65:
         return None
@@ -259,6 +259,23 @@ class Nebius:
             + ". Cart: " + json.dumps(context) + ". Existing pizza display order [code,unit]: " + json.dumps(units)
         )
         return self._send(text, instructions, menu_tools(names) + pizza_tools(names, labels, pizza_names))
+
+    def recommend(self, text, details, categories, preferred_category):
+        names = {code: row["name"] for code, row in details.items()}
+        if (model_food_input(text, names, {}) != text
+                or (preferred_category is not None and preferred_category not in categories)):
+            raise ProviderError("Please tell me what kind of food you prefer.")
+        instructions = (
+            "Help a customer decide what to eat at Pizza Bella. You have read-only menu tools. "
+            "If the customer is hungry but has not expressed a preference, ask a friendly short question "
+            "about whether they prefer pizza, pasta, salad, a side or dessert. When they choose a category, "
+            "call show_category so the host can list all actual dishes and prices. If they express a more "
+            "specific preference, call recommend_items with one to three suitable actual product codes. "
+            "Do not invent dishes, claim prices, request personal data or change the cart. "
+            "Public catalog: " + json.dumps(details) + ". Categories and codes: " + json.dumps(categories)
+            + ". Previously selected category: " + json.dumps(preferred_category)
+        )
+        return self._send(text, instructions, recommendation_tools(names, categories))
 
     def customize(self, text, names, labels, units, *, pizza_names=None):
         from pizza_intent import EXTRA_NAMES, ORDINALS

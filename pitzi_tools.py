@@ -271,3 +271,17 @@ def pizza_tools(names, toppings, pizza_names=None):
                       "topping": {"type": "string", "enum": list(toppings)},
                       "side": {"type": "string", "enum": ["full", "left", "right", "off"]}}}}
     return [tool]
+
+
+def recommendation_tools(names, categories):
+    return [
+        {"type": "function", "function": {
+            "name": "show_category", "description": "Show the real menu items in the category the customer prefers.",
+            "parameters": {"type": "object", "additionalProperties": False, "required": ["category"],
+                           "properties": {"category": {"type": "string", "enum": list(categories)}}}}},
+        {"type": "function", "function": {
+            "name": "recommend_items", "description": "Suggest up to three real menu products fitting the preference.",
+            "parameters": {"type": "object", "additionalProperties": False, "required": ["codes"],
+                           "properties": {"codes": {"type": "array", "minItems": 1, "maxItems": 3,
+                                                   "uniqueItems": True, "items": {"type": "string", "enum": list(names)}}}}}}
+    ]

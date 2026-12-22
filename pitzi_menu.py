@@ -7,7 +7,7 @@ from pizza_intent import PizzaStudio, Clarify
 from pitzi_context import FollowupClarification, followup_request, menu_context
 from pitzi_nebius import ProviderError, clarification_input, filter_order, model_food_input, referenced_food
 from pitzi_pii import normalized_text, split_request
-from pitzi_policy import MAX_QUANTITY, allowed_menu_change
+from pitzi_policy import MAX_QUANTITY, allowed_menu_change, allowed_recommendation
 from pitzi_response import safe_question
 from pitzi_runner import run_worker
 from pitzi_tools import GNOCCHI_NAME_ALIASES, NUMBERS, aliases, catalog_order, menu_request, order_hints, quantities
@@ -67,6 +67,8 @@ class MenuChat:
         self.snapshot = None
         self.category_choice = None
         self.topping_offer = False
+        self.recommendation_active = False
+        self.recommendation_category = None
 
     @property
     def messages(self):
@@ -77,6 +79,8 @@ class MenuChat:
         self.studio.pending = None
         self.category_choice = None
         self.topping_offer = False
+        self.recommendation_active = False
+        self.recommendation_category = None
         self.chat.reset()
 
     def record(self, question, answer):
@@ -90,6 +94,8 @@ class MenuChat:
         result = self.session.menu_change(request)
         args = request["args"]
         self.topping_offer = False
+        self.recommendation_active = False
+        self.recommendation_category = None
         if request["tool"] == "customize_pizzas":
             if (result.get("ok") is not True or result.get("items") != args["items"]
                     or result.get("extras") != args["extras"]
@@ -204,6 +210,57 @@ class MenuChat:
         return "\n".join(f"{qty} × {self.names[code]}" if qty else f"Remove {self.names[code]}"
                          for code, qty in quantities(request).items())
 
+    def category_options(self, group):
+        return {code: item["name"] for code, item in self.items.items()
+                if item["category"] in MENU_CATEGORIES[group]}
+
+    def list_category(self, group, quantity=1):
+        options = self.category_options(group)
+        if not options:
+            return "That category is currently unavailable."
+        self.category_choice = (options, quantity)
+        return (f"Which {group} would you like?\n" + "\n".join(
+            name + " · " + money(self.items[code]["price_agorot"]) for code, name in options.items()))
+
+    def recommendation_reply(self, text):
+        category_pattern = r"\b(?:" + "|".join(map(re.escape, sorted(CATEGORY_ALIASES, key=len, reverse=True))) + r")\b"
+        mentioned = {CATEGORY_ALIASES[match[0]] for match in re.finditer(category_pattern, text)}
+        prior_category = self.recommendation_category
+        group = next(iter(mentioned)) if len(mentioned) == 1 else prior_category
+        self.recommendation_active = True
+        self.recommendation_category = group
+        categories = {key: list(self.category_options(key)) for key in MENU_CATEGORIES}
+        local_question = "I'd be happy to help! Would you prefer pizza, pasta, salad, a side or dessert?"
+        safe = model_food_input(text, self.names, {})
+        if self.provider and safe and self.provider.remaining != 0:
+            details = {code: {key: item[key] for key in ("name", "category", "description")}
+                       for code, item in self.items.items()}
+            try:
+                raw = self.provider.recommend(safe, details, categories, prior_category)
+                output = run_worker({"products": self.names, "categories": categories, "completion": raw},
+                                    docker=self.chat.docker_agent)
+                if set(output) == {"question"} and safe_question(output["question"]):
+                    return output["question"]
+                request = output.get("recommendation")
+                if set(output) == {"recommendation"} and allowed_recommendation(request, self.names, categories):
+                    if request["tool"] == "show_category":
+                        chosen = request["args"]["category"]
+                        if group is None or chosen == group:
+                            self.recommendation_category = chosen
+                            return self.list_category(chosen)
+                    else:
+                        codes = request["args"]["codes"]
+                        if group is None or set(codes).issubset(categories[group]):
+                            options = {code: self.names[code] for code in codes}
+                            self.category_choice = (options, 1)
+                            return ("Here are a few options you might enjoy:\n" + "\n".join(
+                                name + " · " + money(self.items[code]["price_agorot"]) + " — "
+                                + self.items[code]["description"] for code, name in options.items())
+                                + "\nWhich one would you like?")
+            except (ProviderError, TypeError, ValueError, OSError, RecursionError, subprocess.SubprocessError):
+                pass
+        return self.list_category(group) if group else local_question
+
     def category_request(self, text):
         phrase = selection_text(text).removeprefix("the ").removesuffix(" menu")
         quantity = None
@@ -220,13 +277,7 @@ class MenuChat:
         self.last = None
         if quantity is not None and not 1 <= quantity <= MAX_QUANTITY:
             return "Please choose a quantity from 1 to " + str(MAX_QUANTITY) + "."
-        options = {code: item["name"] for code, item in self.items.items()
-                   if item["category"] in MENU_CATEGORIES[group]}
-        if not options:
-            return "That category is currently unavailable."
-        self.category_choice = (options, quantity or 1)
-        return (f"Which {group} would you like?\n" + "\n".join(
-            name + " · " + money(self.items[code]["price_agorot"]) for code, name in options.items()))
+        return self.list_category(group, quantity or 1)
 
     def category_selection(self, text):
         if self.category_choice is None:
@@ -366,6 +417,24 @@ class MenuChat:
                 return self.record(text, "Of course! Would you like anything else from the menu?")
             if text in self.studio.aliases:
                 text = "add " + text
+        asks_recommendation = (re.search(r"\b(?:recommend\w*|suggest\w*|what should i (?:eat|order|get)|"
+                                         r"what would you (?:eat|choose)|what's good|help me choose)\b", text)
+                               or re.fullmatch(r"(?:(?:hey|hi) pitzi )?(?:i am|i'm) (?:really |very |so )?(?:hungry|starving)", text))
+        if asks_recommendation:
+            self.category_choice = None
+            self.last = None
+            return self.record("Recommendation request", self.recommendation_reply(text))
+        if self.recommendation_active:
+            selection = self.category_selection(text)
+            if selection:
+                self.recommendation_active = False
+                self.recommendation_category = None
+                return self.record("Menu selection", selection)
+            if catalog_order(text, self.names) or re.search(r"\b(?:add|remove|replace|swap|checkout|history|order)\b", text):
+                self.recommendation_active = False
+                self.recommendation_category = None
+            else:
+                return self.record("Food preference", self.recommendation_reply(text))
         category = self.category_request(text)
         if category:
             return self.record("Menu category", category)

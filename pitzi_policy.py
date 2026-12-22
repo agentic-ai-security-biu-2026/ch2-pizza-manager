@@ -79,3 +79,18 @@ def allowed_menu_change(request, codes) -> bool:
     return (isinstance(args, dict) and set(args) == {"code", "quantity"}
             and isinstance(args["code"], str) and args["code"] in codes
             and type(args["quantity"]) is int and 0 <= args["quantity"] <= MAX_QUANTITY)
+
+
+def allowed_recommendation(request, products, categories):
+    """Separate read-only tools: a recommendation cannot change the cart."""
+    if not isinstance(request, dict) or set(request) != {"tool", "args"} or not isinstance(request["args"], dict):
+        return False
+    args = request["args"]
+    if request["tool"] == "show_category":
+        return set(args) == {"category"} and isinstance(args["category"], str) and args["category"] in categories
+    if request["tool"] == "recommend_items":
+        codes = args.get("codes")
+        return (set(args) == {"codes"} and isinstance(codes, list) and 1 <= len(codes) <= 3
+                and all(isinstance(code, str) and code in products for code in codes)
+                and len(set(codes)) == len(codes))
+    return False

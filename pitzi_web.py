@@ -64,6 +64,8 @@ def presentation(db, docker=True, provider=None):
             if self.path != "/chat":
                 chat.studio.pending = None
                 chat.category_choice = None
+                chat.recommendation_active = False
+                chat.recommendation_category = None
             if self.path != "/apply":
                 chat.suggestion = None
             if self.path == "/confirm":
