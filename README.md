@@ -51,7 +51,7 @@ history, delivery, pickup, discounts and receipts. There is no payment processor
 
 Use Python 3.10+ from the repository root. On Ubuntu / WSL, start Docker
 with the local Unix socket available. If the lab image is missing, build it
-once with `docker compose build mcp-gateway-stub`.
+once with `docker compose build mcp-gateway`.
 
 ```bash
 python3 -B pitzi_web.py
