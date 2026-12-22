@@ -61,6 +61,8 @@ def presentation(db, docker=True, provider=None):
             previous, pending = pending, None
             prior, proposed = proposed, None
             receipt = None
+            if self.path != "/chat":
+                chat.studio.pending = None
             if self.path != "/apply":
                 chat.suggestion = None
             if self.path == "/confirm":
@@ -85,9 +87,11 @@ def presentation(db, docker=True, provider=None):
                 chat.record("Menu selection", chat.change(request))
             elif self.path == "/topping":
                 parts = message.split()
-                if len(parts) != 3:
+                if len(parts) == 3:
+                    parts.append("1")
+                if len(parts) != 4 or not parts[3].isascii() or not parts[3].isdigit():
                     return self.send_data(b"", "text/plain", 400)
-                result = session.customize(*parts)
+                result = session.customize(*parts[:3], unit=int(parts[3]))
                 chat.record("Pizza toppings", "Toppings updated." if result["ok"]
                             else "Check your pizza and topping selection.")
             elif message:
@@ -102,10 +106,13 @@ def presentation(db, docker=True, provider=None):
             if lines and not proposed:
                 pending = token_urlsafe(16), displayed
             items = [{"code": line.code, "name": line.name, "quantity": line.quantity,
-                      "total": line.total, "extras": [
-                          {"code": t.code, "name": t.name, "side": t.side, "price": t.price}
+                      "total": line.total,
+                      "unit_totals": [line.unit_total(i) for i in range(1, line.quantity + 1)]
+                      if chat.items[line.code]["can_customize"] else [],
+                      "extras": [
+                          {"code": t.code, "name": t.name, "side": t.side, "price": t.price, "unit": t.unit}
                           for t in line.toppings]} for line in lines]
-            state = {"lines": items, "menu": list(chat.items.values()), "toppings": chat.toppings,
+            state = {"pizza_keys": chat.studio.sync(lines), "lines": items, "menu": list(chat.items.values()), "toppings": chat.toppings,
                      "limit": MAX_QUANTITY, "suggestion": proposed,
                      "model": provider.model if provider else None,
                      "remaining": provider.remaining if provider else None,

@@ -1,0 +1,121 @@
+"""Resolve English topping targets using the same ordered units as the pizza tabs."""
+import re
+
+from pitzi_tools import menu_request
+
+ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
+EXTRA_NAMES = {
+    "olives": "olives", "green olive": "olives", "black olive": "black",
+    "onion": "onion", "onions": "onion", "red onions": "onion", "mushroom": "mushrooms",
+    "corn": "corn", "chili": "chili", "chilli": "chili", "pepper": "pepper",
+    "peppers": "pepper", "cherry": "cherry", "tomatoes": "cherry", "feta": "feta",
+    "extra cheese": "mozzarella", "mozzarella": "mozzarella", "parmesan": "parmesan",
+    "eggplant": "eggplant", "garlic": "confit",
+}
+
+
+class Clarify(ValueError):
+    pass
+
+
+class PizzaStudio:
+    def __init__(self, items, toppings):
+        self.types = {k: v["name"] for k, v in items.items() if v["can_customize"]}
+        self.labels = {t["code"]: t["name"] for t in toppings}
+        self.aliases = {**EXTRA_NAMES, **{name.lower(): code for code, name in self.labels.items()}}
+        self.units = []
+        self.pending = None
+
+    def sync(self, lines):
+        current = [(line.code, i) for line in lines if line.code in self.types
+                   for i in range(1, line.quantity + 1)]
+        self.units = self.project(current)
+        return [f"{code}:{unit}" for code, unit in self.units]
+
+    def project(self, current):
+        return list(dict.fromkeys([p for p in self.units if p in current] + current))
+
+    def after(self, items):
+        changes = {i["code"]: i["quantity"] for i in items}
+        counts = {code: unit for code, unit in sorted(self.units)}
+        counts.update(changes)
+        return self.project([(c, i) for c in sorted(counts) if c in self.types
+                             for i in range(1, counts[c] + 1)])
+
+    def parse(self, text):
+        pending, self.pending = self.pending, None
+        if pending and re.fullmatch(r"(?:pizza *)?#?\d+|(?:the )?(?:first|second|third)(?: pizza)?", text):
+            text = pending + " on " + (("pizza " + text) if text.lstrip("#").isdigit() else text)
+        self.message = text
+        body = re.sub(r"^(?:(?:please|can you|could you|hey pitzi) )+", "", text)
+        body = body.removesuffix(" please")
+        items = []
+        if " with " in body:
+            head, rest = body.split(" with ", 1)
+            head = re.sub(r" (?:one|the first|first pizza)$", "", head)
+            request = menu_request(head, self.types, None)
+            if request and request["args"]["code"] in self.types:
+                items = [request["args"]]
+                body = rest
+        if not items and not re.match(r"^(add|put|move|remove|no|take off) ", body):
+            if not re.search(r"\b(left|right|everywhere|full|off|whole|both)\b", body):
+                return None
+        if not items and re.fullmatch(r"(?:add|remove) (?:garlic bread|corn pizza|greek pizza|garlic confit pizza)", body):
+            return None
+        target = None
+        for code, label in self.types.items():
+            for name in (label.lower(), "family pizza" if code == "pizza" else code):
+                suffix = re.search(r" (?:for|on|to|from) (?:the )?" + re.escape(name) + "$", body)
+                if suffix:
+                    target, body = code, body[:suffix.start()]
+                    break
+        units = self.after(items)
+        options = [u for u in units if u[0] == target] if target else units
+        if items:
+            options = [u for u in units if u[0] == items[0]["code"]]
+        edits = []
+        pieces = re.split(r" (?:and )?(?:the )?(?:other|second)(?: pizza)? with ", body)
+        if len(pieces) > 2 or (len(pieces) == 2 and len(options) != 2):
+            raise Clarify("Please specify each pizza by number.")
+        for index, phrase in enumerate(pieces):
+            remove = phrase.startswith(("remove ", "no ", "take off ")) or phrase.endswith(" off")
+            left, right = "left" in phrase.split(), "right" in phrase.split()
+            if (left and right) or (remove and (left or right)) or (phrase.startswith("move ") and not (left or right or "full" in phrase)):
+                raise Clarify("Please choose one side or remove the topping.")
+            side = "off" if remove else "left" if left else "right" if right else "full"
+            numbers = re.findall(r"\bpizza *#?(\d+)\b", phrase)
+            numbers += [str(i+1) for i, word in enumerate(ORDINALS)
+                        if re.search(r"\b" + word + r" pizza\b", phrase)]
+            both = re.search(r"\b(both|all) pizzas\b", phrase)
+            ingredient = re.sub(r"^(?:add|put|move|remove|no|take off) ", "", phrase)
+            ingredient = re.sub(r"\bpizza *#?\d+\b", "", ingredient)
+            ingredient = re.sub(r"\b(?:the|to|from|of|on|for|side|sides|half|left|right|full|off|whole|everywhere|both|all|pizzas?|"
+                                + "|".join(ORDINALS) + r")\b", " ", ingredient)
+            ingredients = " ".join(ingredient.split()).split(" and ")
+            if not all(x in self.aliases for x in ingredients):
+                if items or any(x in phrase.split() for x in ("mushrooms", "olives", "toppings")):
+                    raise Clarify("Please specify the topping and pizza number separately.")
+                return None
+            if not options:
+                raise Clarify("Order a whole pizza first.")
+            if len(pieces) == 2:
+                chosen = [options[index]]
+            elif both:
+                if numbers or (both[1] == "both" and len(options) != 2):
+                    raise Clarify("Please specify the pizza numbers.")
+                chosen = options
+            elif numbers:
+                n = int(numbers[0])
+                if len(numbers) != 1 or not 1 <= n <= len(units) or units[n-1] not in options:
+                    raise Clarify("Choose a pizza number shown in your cart.")
+                chosen = [units[n-1]]
+            elif len(options) == 1 or items:
+                chosen = options
+            else:
+                self.pending = body
+                question = "remove {} from" if remove else "add {} to"
+                raise Clarify("Which pizza would you like to " + question.format(" and ".join(ingredients)) + "?")
+            for code, unit in chosen:
+                for name in ingredients:
+                    edits.append(dict(code=code, unit=unit, topping=self.aliases[name], side=side))
+        return {"tool": "customize_pizzas", "args": {"items": items, "extras": edits}}

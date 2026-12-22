@@ -7,6 +7,18 @@ Bar-Ilan University | Red Hat | Nebius
 
 [Team guide and work log in Hebrew](docs/README.md) · [Quick start](START-HERE.md) · [Database](docs/database.md) · [Submission checklist](SUBMIT.md)
 
+## Try two pizzas offline
+
+After Docker setup, run `python3 -B pitzi_web.py --port 8771` and open http://127.0.0.1:8771/.
+Start with an empty cart and send “I want two pizzas, one with mushrooms and the other with olives and corn.”
+Check the proposal, choose **Apply change**, then switch between Pizza 1 and Pizza 2.
+Try “Add mushrooms.” and reply “Pizza 2” when asked. **Confirm demo order** is a separate decision.
+
+Chat uses the server's current cart. A single `customize_pizzas` proposal can include quantities and toppings.
+In model mode the host checks the tool arguments against the supported English request before review.
+The service checks the customer and applies the approved changes together. Manual edits use the side panel.
+See [lesson 21](docs/README.md#lesson-21) for the offline test and its limits.
+
 ## 👩‍💻 Our Team
 
 | Name | GitHub |
@@ -18,7 +30,7 @@ Bar-Ilan University | Red Hat | Nebius
 ## What works today
 
 Pizza Bella is a fictional pizzeria. The Python terminal app runs a local checkout
-for Dana. A fresh SQLite v4 database contains eight tables, three fictional
+for Dana. A fresh SQLite v5 database contains eight tables, three fictional
 customers, 56 items in eight categories and 15 toppings. It supports order
 history, delivery, pickup, discounts and receipts. There is no payment processor.
 
@@ -52,8 +64,7 @@ offline. OpenShell is not active.
 ### Order from the whole menu
 
 **Browse menu** shows all 56 dishes across eight categories. Search, add or
-remove items and set toppings from the cart for eligible pizzas. All pizzas
-of a given code share their toppings. Use `menu`, `price Cola`, `2 Penne Rosa`,
+remove items and set toppings from the cart for eligible pizzas. Each pizza has its own toppings. Use `menu`, `price Cola`, `2 Penne Rosa`,
 `Just one`, `1 Cola`, `remove rosa` or `cart`. Chat sets absolute counts (0–20) for up to eight distinct products per turn.
 Try “Hey Pitzi, could I have two family pizzas, a Coke and garlic bread please?”
 Review all three lines, then choose **Apply change**. The local checkout should show
@@ -225,7 +236,7 @@ Two family pizzas cost ₪90 before extras. Each pizza has ₪4 of olives
 and ₪5 of extra mozzarella, so the cart goes from ₪108 to ₪69 when
 one pizza remains. Only the second plain family pizza base gets the
 50% discount, once per order. Toppings are charged per pizza, with half
-price for a half. All pizzas with the same code share toppings. Choose
+price for a half. Each pizza has its own toppings. Choose
 `full`, `left`, `right` or `off`. For example, `top pizza olives off` removes olives.
 
 [data/menu.json](data/menu.json) seeds the shared catalog. Each teammate

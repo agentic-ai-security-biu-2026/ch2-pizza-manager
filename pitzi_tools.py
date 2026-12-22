@@ -118,7 +118,7 @@ def menu_request(text, names, last):
 def quantities(request):
     """Compare an entire proposal to the customer's request, independent of row order."""
     args = request["args"]
-    items = args["items"] if request["tool"] == "set_quantities" else [args]
+    items = args["items"] if request["tool"] in ("set_quantities", "customize_pizzas") else [args]
     return {row["code"]: row["quantity"] for row in items}
 
 
@@ -193,3 +193,21 @@ def parse_menu_order(text, names, last):
     return {"tool": "set_quantities", "args": {"items": [
         {"code": code, "quantity": 1 if count is None else count} for code, count in hints.items()
     ]}}
+
+def pizza_tools(names, toppings):
+    tool = menu_tools(names)[0]
+    function = tool["function"]
+    function.update(name="customize_pizzas", description="Propose pizza quantities and individual extras together.")
+    params = function["parameters"]
+    params["required"].append("extras")
+    params["properties"]["items"]["minItems"] = 0
+    params["properties"]["extras"] = {
+        "type": "array", "minItems": 1, "maxItems": 32,
+        "items": {"type": "object", "additionalProperties": False,
+                  "required": ["code", "unit", "topping", "side"],
+                  "properties": {
+                      "code": {"type": "string", "enum": list(names)},
+                      "unit": {"type": "integer", "minimum": 1, "maximum": MAX_QUANTITY},
+                      "topping": {"type": "string", "enum": list(toppings)},
+                      "side": {"type": "string", "enum": ["full", "left", "right", "off"]}}}}
+    return [tool]

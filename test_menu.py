@@ -141,7 +141,7 @@ class MenuTests(unittest.TestCase):
                     set_topping(db, customer, "pizza", "olives", "left")
                 oid, total = checkout(db, "C001", delivery_address="7 Pine St")
             with closing(open_database(database)) as db:
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (4,))
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (5,))
                 line, = get_cart(db, "C002")
                 self.assertEqual((line.name, line.unit_price, line.toppings[0].name),
                                  ("Family Margherita", 6500, "Green olives"))

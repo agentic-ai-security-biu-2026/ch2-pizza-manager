@@ -4,7 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from catalog import seed_catalog, upgrade_catalog, upgrade_english_labels
+from catalog import write_topping, seed_catalog, upgrade_catalog, upgrade_english_labels, upgrade_pizza_units
 from pricing import COUPON, CartLine, Topping, quote
 
 
@@ -103,7 +103,7 @@ def open_database(path: Path | str) -> sqlite3.Connection:
         with db:
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 4:
+            if version > 5:
                 raise RuntimeError("This database requires a newer version of Pizza Manager.")
             legacy = version == 0 and db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'"
@@ -128,10 +128,11 @@ def open_database(path: Path | str) -> sqlite3.Connection:
                 db.execute("ALTER TABLE orders ADD COLUMN coupon_discount INTEGER NOT NULL DEFAULT 0")
                 db.execute("ALTER TABLE order_items ADD COLUMN name TEXT")
                 db.execute("CREATE INDEX customer_orders ON orders(customer_id, id)")
-            if version < 4:
+            if version < 5:
+                upgrade_pizza_units(db)
                 if version in (2, 3):
                     upgrade_english_labels(db)
-                db.execute("PRAGMA user_version = 4")
+                db.execute("PRAGMA user_version = 5")
     except Exception:
         db.close()
         raise
@@ -143,7 +144,7 @@ def set_quantity(db: sqlite3.Connection, customer_id: str, code: str, quantity: 
     set_quantities(db, customer_id, [(code, quantity)])
 
 
-def set_quantities(db: sqlite3.Connection, customer_id: str, changes: list[tuple[str, int]]) -> None:
+def set_quantities(db: sqlite3.Connection, customer_id: str, changes: list[tuple[str, int]], *, extras=()) -> None:
     """Write all selected lines in one transaction. An invalid line rolls back the entire edit."""
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -160,6 +161,10 @@ def set_quantities(db: sqlite3.Connection, customer_id: str, changes: list[tuple
                     INSERT INTO cart_items (customer_id, code, quantity) VALUES (?, ?, ?)
                     ON CONFLICT(customer_id, code) DO UPDATE SET quantity = excluded.quantity
                 """, (customer_id, code, quantity))
+                db.execute("DELETE FROM cart_toppings WHERE customer_id=? AND code=? AND unit>?",
+                           (customer_id, code, quantity))
+        for change in extras:
+            write_topping(db, customer_id, **change)
 
 
 def get_cart(db: sqlite3.Connection, customer_id: str) -> list[CartLine]:
@@ -170,12 +175,12 @@ def get_cart(db: sqlite3.Connection, customer_id: str) -> list[CartLine]:
         WHERE c.customer_id = ? ORDER BY m.code
     """, (customer_id,))
     extras: dict[str, list[Topping]] = {}
-    for code, topping, name, side, price in db.execute("""
-        SELECT c.code, t.code, t.name, c.side, t.price_agorot
+    for code, topping, name, side, price, unit in db.execute("""
+        SELECT c.code, t.code, t.name, c.side, t.price_agorot, c.unit
         FROM cart_toppings c JOIN toppings t ON t.code = c.topping
-        WHERE c.customer_id = ? ORDER BY c.code, t.code
+        WHERE c.customer_id = ? ORDER BY c.code, c.unit, t.code
     """, (customer_id,)):
-        extras.setdefault(code, []).append(Topping(topping, name, side, price if side == "full" else price // 2))
+        extras.setdefault(code, []).append(Topping(topping, name, side, price if side == "full" else price // 2, unit))
     return [CartLine(*row, tuple(extras.get(row[0], ()))) for row in rows]
 
 
@@ -216,9 +221,9 @@ def checkout(
         """, [(order_id, line.code, line.quantity, line.unit_price, line.discount, line.name)
               for line in lines])
         db.executemany("""
-            INSERT INTO order_toppings (order_id, code, topping, name, side, unit_price_agorot)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, [(order_id, line.code, t.code, t.name, t.side, t.price)
+            INSERT INTO order_toppings (order_id, code, topping, name, side, unit_price_agorot, unit)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, [(order_id, line.code, t.code, t.name, t.side, t.price, t.unit)
               for line in lines for t in line.toppings])
         db.execute("DELETE FROM cart_items WHERE customer_id = ?", (customer_id,))
     return order_id, bill.total
@@ -252,8 +257,8 @@ def get_receipt(db: sqlite3.Connection, customer_id: str, order_id: int) -> dict
     """, (order_id,))]
     for item in items:
         item["toppings"] = [dict(t) for t in cursor.execute("""
-            SELECT name, side, unit_price_agorot FROM order_toppings
-            WHERE order_id = ? AND code = ? ORDER BY topping
+            SELECT name, side, unit_price_agorot, unit FROM order_toppings
+            WHERE order_id = ? AND code = ? ORDER BY unit, topping
         """, (order_id, item["code"]))]
     receipt["items"] = items
     return receipt

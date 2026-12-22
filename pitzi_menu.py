@@ -3,11 +3,16 @@
 import re
 import subprocess
 
+from pizza_intent import PizzaStudio, Clarify
 from pitzi_nebius import ProviderError, filter_order
 from pitzi_pii import normalized_text, split_request
 from pitzi_policy import allowed_menu_change
 from pitzi_runner import run_worker
 from pitzi_tools import aliases, menu_request, order_hints, quantities
+
+
+def edit_key(edit):
+    return edit["code"], edit["unit"], edit["topping"]
 
 
 def money(amount):
@@ -25,6 +30,8 @@ class MenuChat:
         self.items = {i["code"]: i for i in catalog["menu"]}
         self.names = {code: item["name"] for code, item in self.items.items()}
         self.toppings = catalog["toppings"]
+        self.studio = PizzaStudio(self.items, self.toppings)
+        self.snapshot = None
 
     @property
     def messages(self):
@@ -32,6 +39,7 @@ class MenuChat:
 
     def reset(self):
         self.last = self.suggestion = None
+        self.studio.pending = None
         self.chat.reset()
 
     def record(self, question, answer):
@@ -44,6 +52,11 @@ class MenuChat:
             return "Invalid selection. Cart unchanged."
         result = self.session.menu_change(request)
         args = request["args"]
+        if request["tool"] == "customize_pizzas":
+            if not result.get("ok") or result.get("extras") != args["extras"]:
+                return "Pizza change rejected. Check your cart."
+            self.last = None
+            return "Pizzas updated. Cart total " + money(result["total_agorot"])
         if request["tool"] == "set_quantities":
             if (result.get("ok") is not True or result.get("items") != args["items"]
                     or type(result.get("total_agorot")) is not int):
@@ -66,6 +79,30 @@ class MenuChat:
         return "\n".join(f"{qty} × {self.names[code]}" if qty else f"Remove {self.names[code]}"
                          for code, qty in quantities(request).items())
 
+    def pizza_proposal(self, expected):
+        if not allowed_menu_change(expected, self.names):
+            return "Please check pizza numbers and toppings."
+        args = expected["args"]
+        units = self.studio.after(args["items"])
+        if self.provider:
+            raw = self.provider.customize(self.studio.message, self.studio.types, self.studio.labels, units)
+            output = run_worker({"products": self.studio.types, "completion": raw},
+                                docker=self.chat.docker_agent)
+            request = output.get("request")
+            if (not allowed_menu_change(request, self.studio.types)
+                    or request["tool"] != "customize_pizzas"
+                    or request["args"]["items"] != args["items"]
+                    or sorted(request["args"]["extras"], key=edit_key) != sorted(args["extras"], key=edit_key)):
+                raise ValueError
+        lines = [self.describe(expected)] if args["items"] else []
+        for edit in args["extras"]:
+            number = units.index((edit["code"], edit["unit"])) + 1
+            name = self.studio.labels[edit["topping"]]
+            lines.append(f"Pizza {number} · {name} · {edit['side']}")
+        self.snapshot = self.session.review()
+        self.suggestion = expected
+        return "Review your pizzas:\n" + "\n".join(lines) + "\nChoose Apply change to update the cart."
+
     def reply(self, message):
         previous, self.suggestion = self.suggestion, None
         text = normalized_text(message)
@@ -75,7 +112,20 @@ class MenuChat:
             self.reset()
             return "New chat"
         if text == "apply change":
+            if previous and self.snapshot != self.session.review():
+                return self.record(text, "Your cart changed. Please request a new preview.")
             return self.record(text, self.change(previous) if previous else "No pending change.")
+        self.studio.sync(self.session.review()[0])
+        try:
+            custom = self.studio.parse(text)
+            if custom:
+                return self.record("Pizza request", self.pizza_proposal(custom))
+        except Clarify as error:
+            return self.record("Pizza request", str(error))
+        except ProviderError as error:
+            return self.record("Pizza request", str(error))
+        except (ValueError, OSError, RecursionError, subprocess.SubprocessError):
+            return self.record("Pizza request", "Could not verify the pizza changes. Cart unchanged.")
         if text in ("menu", "show menu", "show me the menu"):
             return self.record(text, "\n".join(i["name"] + " · " + money(i["price_agorot"])
                                                for i in self.items.values()))
@@ -115,7 +165,8 @@ class MenuChat:
                 turn = {"products": self.names, "text": filtered, "last": self.last}
             output = run_worker(turn, docker=self.chat.docker_agent)
             request = output.get("request")
-            if set(output) != {"request"} or not allowed_menu_change(request, self.names):
+            if (set(output) != {"request"} or not allowed_menu_change(request, self.names)
+                    or request["tool"] == "customize_pizzas"):
                 raise ValueError
             proposed = quantities(request)
             if (proposed.keys() != hints.keys() or any(
@@ -124,6 +175,7 @@ class MenuChat:
                     for code, count in hints.items())):
                 raise ValueError
             if self.provider or not explicit or len(proposed) > 1:
+                self.snapshot = self.session.review()
                 self.suggestion = request
                 answer = ("Review the new quantities:\n" + self.describe(request)
                           + "\nChoose Apply change to update the cart.")

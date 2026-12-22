@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from pitzi_policy import MAX_QUANTITY
-from pitzi_tools import menu_tools, NUMBERS, aliases
+from pitzi_tools import menu_tools, pizza_tools, NUMBERS, aliases
 
 
 class ProviderError(Exception):
@@ -111,11 +111,37 @@ class Nebius:
             "Previous product code: "
             + (last if last in names else "none") + ". Public menu (code to name): " + json.dumps(names)
         )
+        return self._send(text, instructions, menu_tools(names))
+
+    def customize(self, text, names, labels, units):
+        from pizza_intent import EXTRA_NAMES, ORDINALS
+        words = set(ORDINALS) | set("both all other first left right everywhere whole full off move no".split())
+        for value in [*names.values(), *labels.values(), *EXTRA_NAMES]:
+            words.update(value.lower().split())
+        words.update(ORDER_WORDS)
+        words.update(NUMBERS)
+        words.update(str(i) for i in range(1, 21))
+        if len(text) > 380 or any(w not in words for w in text.replace("#", "").split()):
+            raise ProviderError("Please use only a pizza number, side and topping.")
+        instructions = (
+            "Call customize_pizzas once. items contains only explicitly ordered quantities, "
+            "otherwise []. extras lists each topping for each targeted pizza. Use off for removal, "
+            "full unless a side is named. Both pizzas means two edits. Olives means olives, "
+            "extra cheese means mozzarella. For two pizzas one with X and the other with Y, "
+            "use items [{\"code\":\"pizza\",\"quantity\":2}] and units 1 and 2. "
+            "The following list maps display numbers starting at 1 to [code,unit] after any "
+            "requested quantity change. " + json.dumps(units) + " Products: " + json.dumps(names)
+            + " Toppings: " + json.dumps(labels))
+        return self._send(text, instructions, pizza_tools(names, labels))
+
+    def _send(self, text, instructions, tools):
+        if self.remaining < 1:
+            raise ProviderError("Model request limit reached. Use the menu buttons.")
         body = json.dumps({
             "model": self.model,
             "messages": [{"role": "system", "content": instructions},
                          {"role": "user", "content": text}],
-            "tools": menu_tools(names), "max_tokens": 256, "stream": False,
+            "tools": tools, "max_tokens": 1024 if tools[0]["function"]["name"] == "customize_pizzas" else 256, "stream": False,
         })
         self.remaining -= 1
         conn = HTTPSConnection("api.tokenfactory.nebius.com", timeout=15)

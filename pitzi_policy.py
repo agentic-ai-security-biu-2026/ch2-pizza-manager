@@ -43,6 +43,25 @@ MAX_LINES = 8
 def allowed_menu_change(request, codes) -> bool:
     if not isinstance(request, dict) or set(request) != {"tool", "args"}:
         return False
+    if request["tool"] == "customize_pizzas":
+        args = request["args"]
+        if not is_tool_allowed("set_quantity") or not isinstance(args, dict) or set(args) != {"items", "extras"}:
+            return False
+        items, extras = args["items"], args["extras"]
+        if items != [] and not allowed_menu_change({"tool": "set_quantities", "args": {"items": items}}, codes):
+            return False
+        if not isinstance(extras, list) or not 1 <= len(extras) <= 32:
+            return False
+        seen = set()
+        for edit in extras:
+            if (not isinstance(edit, dict) or set(edit) != {"code", "unit", "topping", "side"}
+                    or not isinstance(edit["code"], str) or edit["code"] not in codes
+                    or type(edit["unit"]) is not int or not 1 <= edit["unit"] <= MAX_QUANTITY
+                    or not isinstance(edit["topping"], str)
+                    or edit["side"] not in ("left", "right", "full", "off")):
+                return False
+            seen.add((edit["code"], edit["unit"], edit["topping"]))
+        return len(seen) == len(extras)
     if request["tool"] == "set_quantities":
         args = request["args"]
         if not isinstance(args, dict) or set(args) != {"items"}:

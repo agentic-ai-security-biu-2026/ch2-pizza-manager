@@ -56,10 +56,10 @@ class DemoSession:
             return {"ok": False}
         return self._service.call(self._key, request, session=self._token)
 
-    def customize(self, code, topping, side):
+    def customize(self, code, topping, side, unit=1):
         """Only an explicit customer selection can change a topping."""
         return self._service.call(self._key, {
-            "tool": "set_topping", "args": {"code": code, "topping": topping, "side": side}
+            "tool": "set_topping", "args": {"code": code, "topping": topping, "side": side, "unit": unit}
         }, session=self._token)
 
     def review(self):

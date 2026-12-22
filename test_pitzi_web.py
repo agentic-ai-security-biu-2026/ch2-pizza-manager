@@ -39,6 +39,25 @@ class PresentationTests(unittest.TestCase):
         finally:
             client.close()
 
+    def test_two_family_pizzas_keep_independent_extras_through_confirmation(self):
+        self.post("Two family pizzas")
+        first = self.post("pizza olives left 1", "/topping")
+        second = self.post("pizza corn full 2", "/topping")
+        self.assertEqual(second["lines"][0]["unit_totals"], [6400, 3800])
+        self.assertEqual(second["total"], 10200)
+        self.assertFalse(self.post(first["review_id"], "/confirm")["receipt"]["ok"])
+        invalid = self.post("pizza corn off 3", "/topping")
+        self.assertEqual(invalid["lines"], second["lines"])
+        current = self.post("/reset")
+        self.assertEqual(current["lines"], second["lines"])
+        placed = self.post(current["review_id"], "/confirm")
+        self.assertEqual(placed["receipt"]["total_agorot"], 10200)
+        self.assertEqual(placed["lines"], [])
+        rows = self.db.execute("""
+            SELECT unit, topping, side FROM order_toppings WHERE order_id=? ORDER BY unit
+        """, (placed["receipt"]["id"],))
+        self.assertEqual(rows.fetchall(), [(1, "olives", "left"), (2, "corn", "full")])
+
     def test_chat_cannot_order_but_customer_can_confirm_once(self):
         self.assertIsNone(self.post("")["review_id"])
         self.assertEqual(self.post("Two family pizzas")["total"], 9000)
@@ -176,3 +195,72 @@ class PresentationTests(unittest.TestCase):
         result = self.post(proposal["suggestion"], "/apply")
         self.assertEqual(result["total"], 3000)
         self.assertEqual(len(result["lines"]), 1)
+
+    def test_chat_studio_first_second_both_and_remove(self):
+        self.assertEqual(self.post("I want two Margherita pizzas.")["total"], 9000)
+        def edit(text):
+            draft = self.post(text)
+            self.assertIsNotNone(draft["suggestion"], text)
+            return self.post(draft["suggestion"], "/apply")
+        edit("Add mushrooms to the first pizza.")
+        edit("Add olives to the second pizza.")
+        result = edit("Remove mushrooms from the first pizza.")
+        self.assertEqual(result["lines"][0]["unit_totals"], [6000, 3800])
+        result = edit("Add extra cheese to both pizzas.")
+        self.assertEqual(result["lines"][0]["unit_totals"], [7000, 4800])
+        question = self.post("Add mushrooms.")
+        self.assertIn("Which pizza", question["messages"][-1]["content"])
+        self.assertIsNone(question["suggestion"])
+        result = edit("Pizza 2")
+        self.assertEqual(result["lines"][0]["unit_totals"], [7000, 5600])
+
+    def test_mixed_types_and_panel_stay_in_sync(self):
+        self.post("1 family pizza")
+        mixed = self.post("1 Greek Pizza")
+        self.assertEqual(mixed["pizza_keys"], ["pizza:1", "greek:1"])
+        draft = self.post("Add mushrooms to the second pizza")
+        self.post("pizza corn left 1", "/topping")
+        expired = self.post(draft["suggestion"], "/apply")
+        self.assertNotIn("mushrooms", str(expired["lines"]))
+        draft = self.post("Add mushrooms to the second pizza")
+        cart = self.post(draft["suggestion"], "/apply")
+        extras = {i["code"]: i["extras"][0]["code"] for i in cart["lines"]}
+        self.assertEqual(extras, {"greek": "mushrooms", "pizza": "corn"})
+
+    def test_model_customization_uses_one_approved_call(self):
+        from unittest.mock import Mock
+        from test_pitzi_multi import completion
+        provider = Mock(model="fixture", remaining=2)
+        edits = [{"code": "pizza", "unit": unit, "topping": extra, "side": "full"}
+                 for unit, extra in [(1, "mushrooms"), (2, "olives"), (2, "corn")]]
+        args = {"items": [{"code": "pizza", "quantity": 2}], "extras": edits}
+        request = {"tool": "customize_pizzas", "args": args}
+        bad = {"tool": "customize_pizzas", "args": {**args, "extras": edits[1:]}}
+        provider.customize.side_effect = [completion(bad), completion(request)]
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        text = "I want two pizzas, one with mushrooms and the other with olives and corn."
+        self.assertIsNone(self.post(text)["suggestion"])
+        draft = self.post(text)
+        self.assertEqual(draft["lines"], [])
+        self.assertIsNotNone(draft["suggestion"])
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual(cart["lines"][0]["unit_totals"], [6800, 4600])
+        self.assertEqual(len(order_history(self.db, "C001")), 1)
+        self.assertEqual(self.post(cart["review_id"], "/confirm")["receipt"]["total_agorot"], 11400)
+        self.assertEqual(provider.customize.call_count, 2)
+
+    def test_invalid_extra_rollback_and_scoping(self):
+        from order_service import OrderService
+        service = OrderService(self.db, "test-only")
+        token = service.start_demo_session("C002")
+        args = {"items": [{"code": "pizza", "quantity": 2}], "extras": [
+            {"code": "pizza", "unit": 3, "topping": "corn", "side": "full"}]}
+        request = {"tool": "customize_pizzas", "args": args}
+        self.assertFalse(service.call("test-only", request, session=token)["ok"])
+        self.assertEqual(service.review(token), ([], 0))
+        args["extras"][0]["unit"] = 1
+        args["customer_id"] = "C001"
+        self.assertFalse(service.call("test-only", request, session=token)["ok"])
+        del args["customer_id"]
+        self.assertTrue(service.call("test-only", request, session=token)["ok"])
+        self.assertEqual(self.post("")["lines"], [])

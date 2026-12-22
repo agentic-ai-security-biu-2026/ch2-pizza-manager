@@ -66,10 +66,13 @@ class OrderService:
         if not isinstance(session, str) or session not in self._sessions:
             return denied()
         customer = self._sessions[session]
-        if tool in ("get_order_history", "set_quantity", "set_quantities", "set_topping"):
-            if tool == "set_quantities":
+        if tool in ("get_order_history", "set_quantity", "set_quantities", "customize_pizzas", "set_topping"):
+            if tool in ("set_quantities", "customize_pizzas"):
+                custom = tool == "customize_pizzas"
+                fields = {"items", "extras"} if custom else {"items"}
                 items = args.get("items")
-                if set(args) != {"items"} or not isinstance(items, list) or not 1 <= len(items) <= 8:
+                if (set(args) != fields or not isinstance(items, list)
+                        or len(items) > 8 or (not items and not custom)):
                     return denied("invalid_args")
                 changes = {}
                 for item in items:
@@ -80,17 +83,34 @@ class OrderService:
                             or type(count) is not int or not 0 <= count <= 20):
                         return denied("invalid_args")
                     changes[code] = count
+                extras = args.get("extras", [])
+                if custom:
+                    if not isinstance(extras, list) or not 1 <= len(extras) <= 32:
+                        return denied("invalid_args")
+                    seen = set()
+                    for edit in extras:
+                        if (not isinstance(edit, dict) or set(edit) != {"code", "unit", "side", "topping"}
+                                or type(edit["unit"]) is not int or not 1 <= edit["unit"] <= 20
+                                or not all(isinstance(edit[k], str) for k in ("code", "side", "topping"))):
+                            return denied("invalid_args")
+                        key = (edit["code"], edit["unit"], edit["topping"])
+                        if key in seen:
+                            return denied("invalid_args")
+                        seen.add(key)
                 try:
-                    set_quantities(self._db, customer, list(changes.items()))
+                    set_quantities(self._db, customer, list(changes.items()), extras=extras)
                 except ValueError:
                     return denied("invalid_args")
-                result = {"ok": True, "items": items, "total_agorot": self._snapshot(session)[1]}
+                result = {"ok": True, **args, "total_agorot": self._snapshot(session)[1]}
             elif tool == "set_topping":
-                if set(args) != {"code", "topping", "side"} or not all(
-                        isinstance(value, str) for value in args.values()):
+                required = {"code", "topping", "side"}
+                if (set(args) not in (required, required | {"unit"})
+                        or not all(isinstance(args[k], str) for k in required)
+                        or type(args.get("unit", 1)) is not int):
                     return denied("invalid_args")
                 try:
-                    set_topping(self._db, customer, **args)
+                    set_topping(self._db, customer, args["code"], args["topping"], args["side"],
+                                unit=args.get("unit", 1))
                 except ValueError:
                     return denied("invalid_args")
                 result = {"ok": True, "total_agorot": self._snapshot(session)[1]}

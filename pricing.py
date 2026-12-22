@@ -9,6 +9,7 @@ class Topping:
     name: str
     side: str
     price: int  # Per pizza, already adjusted for side.
+    unit: int = 1
 
 
 @dataclass(frozen=True)
@@ -26,10 +27,16 @@ class CartLine:
             return self.unit_price // 2
         return 0
 
+    def unit_total(self, unit: int) -> int:
+        if not 1 <= unit <= self.quantity:
+            raise ValueError("Unknown unit")
+        extras = sum(t.price for t in self.toppings if t.unit == unit)
+        return self.unit_price + extras - (self.discount if unit == 2 else 0)
+
     @property
     def total(self) -> int:
         extras = sum(t.price for t in self.toppings)
-        return self.quantity * (self.unit_price + extras) - self.discount
+        return self.quantity * self.unit_price + extras - self.discount
 
 
 @dataclass(frozen=True)
