@@ -2,7 +2,7 @@
 
 from secrets import token_urlsafe
 
-from catalog import get_menu
+from catalog import get_menu, set_topping
 from order_tools import run_tool
 from orders import checkout, get_cart, get_receipt
 from pricing import quote
@@ -59,13 +59,26 @@ class OrderService:
         if not isinstance(tool, str) or not isinstance(args, dict):
             return denied("invalid_request")
         if tool == "get_menu" and not args:
-            return {"ok": True, "menu": get_menu(self._db)}
+            extras = self._db.execute("SELECT code, name, price_agorot FROM toppings ORDER BY name")
+            return {"ok": True, "menu": get_menu(self._db),
+                    "toppings": [{"code": code, "name": name, "price_agorot": price}
+                                 for code, name, price in extras]}
         if not isinstance(session, str) or session not in self._sessions:
             return denied()
         customer = self._sessions[session]
-        if tool in ("get_order_history", "set_quantity"):
-            result = run_tool(self._db, customer, request)
-            if tool == "set_quantity" and result["ok"]:
+        if tool in ("get_order_history", "set_quantity", "set_topping"):
+            if tool == "set_topping":
+                if set(args) != {"code", "topping", "side"} or not all(
+                        isinstance(value, str) for value in args.values()):
+                    return denied("invalid_args")
+                try:
+                    set_topping(self._db, customer, **args)
+                except ValueError:
+                    return denied("invalid_args")
+                result = {"ok": True, "total_agorot": self._snapshot(session)[1]}
+            else:
+                result = run_tool(self._db, customer, request)
+            if tool != "get_order_history" and result["ok"]:
                 for token, owner in self._sessions.items():
                     if owner == customer:
                         self._approved.pop(token, None)

@@ -14,13 +14,14 @@ from pitzi_web import presentation
 
 class PresentationTests(unittest.TestCase):
     docker = False
+    provider = None
 
     def setUp(self):
         stack = ExitStack()
         self.addCleanup(stack.close)
         self.db = stack.enter_context(demo_database())
         self.server = stack.enter_context(HTTPServer(
-            ("127.0.0.1", 0), presentation(self.db, docker=self.docker)))
+            ("127.0.0.1", 0), presentation(self.db, docker=self.docker, provider=self.provider)))
         self.server.timeout = 3
         self.host = f"127.0.0.1:{self.server.server_port}"
         self.server.server_name_local = self.host
@@ -82,3 +83,70 @@ class PresentationTests(unittest.TestCase):
             self.assertNotIn("Order #1", history)
             self.assertEqual([c.args[1]["tool"] for c in call.call_args_list],
                              ["set_quantity", "get_order_history"])
+
+    def test_all_menu_items_and_toppings_then_mixed_checkout(self):
+        data = self.post("")
+        self.assertEqual(len(data["menu"]), 56)
+        self.assertEqual(len({item["category"] for item in data["menu"]}), 8)
+        self.assertEqual(len(data["toppings"]), 15)
+        for item in data["menu"]:
+            selected = self.post(item["code"] + " 1", "/quantity")
+            self.assertEqual(selected["lines"][0]["name"], item["name"])
+            self.assertEqual(selected["total"], item["price_agorot"])
+            self.assertEqual(self.post(item["code"] + " 0", "/quantity")["lines"], [])
+        self.assertEqual(self.post("1 Personal Margherita")["total"], 3000)
+        drink = self.post("add cola")
+        self.assertEqual((drink["total"], drink["discount"]), (3500, 500))
+        self.assertEqual(self.post("cola olives left", "/topping")["total"], 3500)
+        for extra in data["toppings"]:
+            option = "personal " + extra["code"]
+            for side, price in (("left", extra["price_agorot"] // 2),
+                                ("full", extra["price_agorot"]), ("off", 0)):
+                actual = self.post(option + " " + side, "/topping")
+                self.assertEqual(actual["total"], 3500 + price)
+        cart = self.post("personal olives right", "/topping")
+        self.assertEqual(cart["total"], 3900)
+        self.assertFalse(self.post(drink["review_id"], "/confirm")["receipt"]["ok"])
+        current = self.post("")
+        receipt = self.post(current["review_id"], "/confirm")
+        self.assertEqual(receipt["receipt"]["total_agorot"], 3900)
+        self.assertEqual(receipt["lines"], [])
+        self.assertIn("Order #3", self.post("history")["messages"][-1]["content"])
+
+    def test_chat_price_removal_and_limits(self):
+        self.assertEqual(self.post("Two Penne Rosa")["total"], 7800)
+        self.assertEqual(self.post("Just one")["total"], 3900)
+        preview = self.post("How much is Cola?")
+        self.assertIn("₪10.00", preview["messages"][-1]["content"])
+        self.assertEqual(preview["total"], 3900)
+        for value in ["cola 21", "cola -1", "invalid 2", "cola 1 price"]:
+            if len(value.split()) == 2 and "-" not in value:
+                self.assertEqual(self.post(value, "/quantity")["total"], 3900)
+            else:
+                self.post(value, "/quantity", expected=400)
+        self.assertEqual(self.post("remove rosa")["total"], 0)
+
+    def test_provider_suggestion_requires_one_use_approval(self):
+        from unittest.mock import Mock
+        def completion(code):
+            call = {"id": "test", "type": "function", "function": {
+                "name": "set_quantity", "arguments": json.dumps({"code": code, "quantity": 2})}}
+            return json.dumps({"choices": [{"finish_reason": "tool_calls",
+                              "message": {"role": "assistant", "tool_calls": [call]}}]})
+        provider = Mock(model="offline-test", remaining=2)
+        provider.complete.side_effect = [completion("cola"), completion("rosa")]
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        for message in ("price cola", "Dana, 0500000000, two cola", "checkout", "history"):
+            self.assertEqual(self.post(message)["quantity"], 0)
+        provider.complete.assert_not_called()
+        bad = self.post("Two Penne Rosa")
+        self.assertIsNone(bad["suggestion"])
+        good = self.post("Two Penne Rosa")
+        self.assertEqual(good["quantity"], 0)
+        self.assertIsNotNone(good["suggestion"])
+        self.assertIsNone(good["review_id"])
+        applied = self.post(good["suggestion"], "/apply")
+        self.assertEqual(applied["total"], 7800)
+        self.post("rosa 0", "/quantity")
+        self.assertEqual(self.post(good["suggestion"], "/apply")["total"], 0)
+        self.assertEqual(provider.complete.call_count, 2)

@@ -201,7 +201,10 @@ if __name__ == "__main__":
     modes.add_argument("--separate-agent", action="store_true", help="Run the offline planner in a separate process")
     modes.add_argument("--docker-agent", action="store_true", help="Run the offline planner in local Docker")
     parser.add_argument("--demo-as", choices=DEMO_CUSTOMERS, help="Use an in-memory SQLite cart and order history")
+    parser.add_argument("--full-menu", action="store_true", help="Enable all menu items for the demo customer")
     args = parser.parse_args()
+    if args.full_menu and (not args.demo_as or args.demo_key or args.mock_llm):
+        parser.error("--full-menu requires --demo-as and the standalone planner")
     if args.show_prompt:
         print(SYSTEM_PROMPT)
         raise SystemExit
@@ -230,8 +233,13 @@ if __name__ == "__main__":
         with demo_database() as db:
             session = DemoSession(db, args.demo_as)
             print(f"Demo customer: {args.demo_as.title()} | SQLite cart until exit | Type 'history' for past orders.")
-            run_chat(PitziChat(call_tool=session.call_tool, trace=args.trace, model=model,
-                               history_available=True, separate_agent=args.separate_agent, docker_agent=args.docker_agent))
+            chat = PitziChat(call_tool=session.call_tool, trace=args.trace, model=model,
+                             history_available=True, separate_agent=args.separate_agent, docker_agent=args.docker_agent)
+            if args.full_menu:
+                from pitzi_menu import MenuChat
+                chat = MenuChat(session, chat)
+                print("Type menu, 2 Penne Rosa, price Cola, remove rosa, or cart.")
+            run_chat(chat)
     else:
         print("Mock cart | Use --demo-as dana or --demo-as noa for the SQLite cart.")
         run_chat(PitziChat(trace=args.trace, model=model, separate_agent=args.separate_agent,

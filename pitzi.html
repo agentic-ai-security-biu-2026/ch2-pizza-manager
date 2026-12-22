@@ -22,15 +22,40 @@ input{min-width:0;flex:1;padding:8px 12px;background:transparent}form button{bac
 .receipt{padding:24px}.receipt p{font-size:14px;margin:12px 0}.sum{border-top:2px dashed #cfc4a9;padding:15px 0;font:bold 23px Georgia}
 #confirm{width:100%;margin-top:10px;background:#10533f;color:white}#confirm:disabled{cursor:default}#deal{color:#15704b}footer{font-size:13px;text-align:center;margin-top:22px;color:#55665a}
 @media(max-width:720px){section{grid-template-columns:1fr;gap:15px}main{padding:0 12px 18px}header{padding:13px 4px}header small{font-size:9px}.poster{display:none}.receipt{padding:15px}.sum{padding:10px 0}.top{padding:12px 16px}nav{padding:10px}nav button{font-size:12px}#log{height:32vh;padding:14px}}
+#browse,#apply,.add{background:#b73721;color:white;border:0}
+#browse{font-size:16px;padding:13px 20px}#apply{margin:0 18px 14px}
+dialog{color:inherit;background:#fffaf0;border:1px solid #ded4b9;border-radius:24px;padding:0;width:min(810px,94vw);max-height:88vh}
+dialog::backdrop{background:#102f28a8}
+.menuhead{position:sticky;top:0;background:#fffaf0;padding:18px 20px 12px;border-bottom:1px solid #dfd3b6;z-index:1}
+#search{border:1px solid #b8af97;background:white;border-radius:22px;width:100%;margin:12px 0;padding:10px 16px}
+#categories{display:flex;overflow:auto;gap:6px;padding-bottom:5px}
+#categories button{white-space:nowrap;padding:8px 12px;background:transparent}
+#categories button[aria-pressed=true]{background:#10533f;color:white}
+#dishes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,282px),1fr));gap:12px;padding:16px}
+.dish{display:flex;flex-direction:column;gap:8px;padding:16px;background:#fff;border-radius:16px;border:1px solid #eadfc4}
+.dish strong{font:700 21px Georgia}.dish p,.extra{font-size:14px;color:#51675a;line-height:1.4}
+.dish .line{margin-top:auto}.count{display:flex;align-items:center;gap:10px}.count button{padding:6px 11px}
+.orderline{padding:14px 0;border-bottom:1px solid #eddfc8}
+.orderline .line{margin:6px 0}.orderline strong{overflow-wrap:anywhere}
+details{font-size:14px;margin:10px 0}summary{cursor:pointer;color:#a5371d;font-weight:650}
+select{background:white;border:1px solid #dbc9a8;border-radius:8px;padding:6px;color:#10533f}
+#feedback{font-size:14px;color:#10533f;margin-top:6px}
+#items:not(:empty){margin-top:10px}aside:has(.orderline) .poster{display:none}
+@media(max-width:540px){#browse{font-size:14px;padding:10px 14px}.menuhead{padding:12px}}
 </style>
 <main>
-<header><h1>Pizza Bella</h1><small>Trattoria · Table 01</small></header>
+<header><h1>Pizza Bella</h1><button id="browse" disabled>Browse menu →</button></header>
+<dialog id="menu" aria-labelledby="menuTitle">
+<div class="menuhead"><div class="line"><h2 id="menuTitle">Il Menù</h2><button id="closeMenu">Back to cart</button></div>
+<input type="search" id="search" aria-label="Search menu" placeholder="Search dishes or ingredients">
+<div id="categories" aria-label="Menu categories"></div><p id="feedback" role="status"></p></div>
+<div id="dishes"></div></dialog>
 <section>
 <article>
 <div class="line top"><div><h2>Pitzi</h2><p>Pizza Bella’s ordering assistant</p></div><button id="reset" title="Clear the chat and keep your cart">New chat</button></div>
 <div id="log" role="log" aria-live="polite"></div>
 <nav aria-label="Quick requests"><button>One family pizza</button><button>Two family pizzas</button><button data-text="history">My orders</button><button data-text="checkout">Ask Pitzi to order</button></nav>
-<form><input id="msg" aria-label="Message Pitzi" maxlength="1000" placeholder="Try “Two family pizzas”" autocomplete="off" required><button>Send ↑</button></form>
+<button id="apply" hidden>Apply change</button><form><input id="msg" aria-label="Message Pitzi" maxlength="1000" placeholder="Try “2 Penne Rosa”" autocomplete="off" required><button>Send ↑</button></form>
 </article>
 <aside>
 <div class="poster"><small>La specialità della casa</small>
@@ -44,7 +69,7 @@ input{min-width:0;flex:1;padding:8px 12px;background:transparent}form button{bac
 <path d="M20 99H180M100 20V180M44 44L156 156M44 156L156 44" stroke="#913717" stroke-width="2" opacity=".38"/>
 </svg>
 <h2>Family pizza</h2><p>Second pizza half price</p></div>
-<div class="receipt"><small>Your cart · Dana</small><p id="items"></p><p id="deal"></p><div class="line sum"><span>Total</span><span id="total">—</span></div><small>Demo only · No payment</small>
+<div class="receipt"><small>Your cart · Dana</small><div id="items"></div><p id="deal"></p><div class="line sum"><span>Total</span><span id="total">—</span></div><small>Demo only · No payment</small>
 <button id="confirm" disabled>Confirm demo order</button><p id="receipt" role="status"></p></div>
 </aside></section>
 <footer id="status">Connecting to the kitchen…</footer>
@@ -53,29 +78,101 @@ input{min-width:0;flex:1;padding:8px 12px;background:transparent}form button{bac
 const $=id=>document.getElementById(id),log=$('log'),form=document.querySelector('form');
 function bubble(text,role){const p=document.createElement('p');p.className='bubble '+role;p.textContent=text;log.append(p);log.scrollTop=log.scrollHeight}
 const money=n=>'₪'+(n/100).toFixed(2);
-let busy=false, reviewId=null;
+let busy=false, reviewId=null, proposal=null, cart=null, category='All';
+function el(tag,text,cls){
+ const node=document.createElement(tag);
+ if(text!==undefined)node.textContent=text;
+ if(cls)node.className=cls;
+ return node
+}
+function button(label,action,cls){
+ const b=el('button',label,cls);b.onclick=action;return b;
+}
+function counter(item,n){
+ const row=el('div',undefined,'count');
+ const set=q=>send(item.code+' '+q,'/quantity');
+ if(!n){row.append(button('Add +',()=>set(1),'add'));return row}
+ const minus=button('−',()=>set(n-1)),plus=button('+',()=>set(n+1));
+ minus.setAttribute('aria-label','Remove one '+item.name);
+ plus.setAttribute('aria-label','Add one '+item.name);
+ plus.hidden=n>=cart.limit;
+ row.append(minus,el('b',n),plus);return row
+}
+function dishes(){
+ const query=$('search').value.trim().toLowerCase();
+ const panel=$('dishes');panel.replaceChildren();
+ const categories=['All',...new Set(cart.menu.map(i=>i.category))];
+ if(!$('categories').childElementCount){
+  for(const name of categories){
+   const chip=button(name,()=>{category=name;dishes();$('menu').scrollTop=0});
+   $('categories').append(chip)
+  }
+ }
+ for(const chip of $('categories').children)chip.setAttribute('aria-pressed',chip.textContent===category);
+ for(const item of cart.menu){
+  if(category!=='All'&&item.category!==category)continue;
+  if(![item.name,item.description,item.code].join(' ').toLowerCase().includes(query))continue;
+  const card=el('div',undefined,'dish'),bottom=el('div',undefined,'line');
+  const n=cart.lines.find(l=>l.code===item.code)?.quantity||0;
+  bottom.append(el('b',money(item.price_agorot)),counter(item,n));
+  card.append(el('small',item.portion),el('strong',item.name),el('p',item.description),bottom);
+  panel.append(card)
+ }
+ if(!panel.childElementCount)panel.append(el('p','No matches. Try another category or search.'));
+ $('feedback').textContent=cart.quantity+' in cart · '+money(cart.total);
+}
+function receiptLines(){
+ const panel=$('items');
+ const open=Array.from(panel.querySelectorAll('details[open]'),d=>d.dataset.code);
+ panel.replaceChildren();
+ for(const line of cart.lines){
+  const block=el('div',undefined,'orderline'),row=el('div',undefined,'line');
+  row.append(counter(line,line.quantity),el('b',money(line.total)));
+  block.append(el('strong',line.name),row);
+  for(const t of line.extras)block.append(el('div',t.name+' · '+t.side+' · '+money(t.price)+' each','extra'));
+  if(cart.menu.find(i=>i.code===line.code)?.can_customize){
+   const details=el('details');details.dataset.code=line.code;details.open=open.includes(line.code);
+   details.append(el('summary','Choose toppings'),el('p','Prices are per pizza. Left or right costs half. Changes apply to every pizza of this type.'));
+   for(const t of cart.toppings){
+    const control=el('label',undefined,'line'),select=el('select');
+    for(const side of ['off','full','left','right'])select.add(new Option(side,side));
+    select.value=line.extras.find(x=>x.code===t.code)?.side||'off';
+    select.onchange=()=>send([line.code,t.code,select.value].join(' '),'/topping');
+    control.append(el('span',t.name+' '+money(t.price_agorot)),select);details.append(control)
+   }
+   block.append(details)
+  }
+  panel.append(block)
+ }
+ if(!cart.lines.length)panel.append(el('p','Your cart is empty'));
+}
+$('browse').onclick=()=>{if(cart){dishes();$('menu').showModal()}};
+$('closeMenu').onclick=()=>$('menu').close();
+$('search').oninput=()=>{if(cart)dishes()};
+$('apply').onclick=()=>{if(proposal)send(proposal,'/apply')};
 async function send(message,path="/chat"){
  if(busy)return;
- busy=true;reviewId=null;document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ busy=true;reviewId=null;proposal=null;document.querySelectorAll('button,select').forEach(b=>b.disabled=true);
  $('status').textContent='Un momento…';
  try{
  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(message)});
  if(!r.ok)throw Error();
  const state=await r.json();
  log.replaceChildren();
- bubble("Ciao, Dana! I’m Pitzi. 🍕 How many family pizzas would you like?",'assistant');
+ bubble("Ciao, Dana! I’m Pitzi. 🍕 What can I get you? Browse the menu or type a quantity and dish.",'assistant');
  for(const m of state.messages)bubble(m.content,m.role);
- $('items').textContent=state.quantity ? state.quantity+' × Family pizza':'Your cart is empty';
- $('deal').textContent=state.discount ? 'Family deal · You saved '+money(state.discount):'';
+ cart=state;receiptLines();if($('menu').open)dishes();
+ proposal=state.suggestion;$('apply').hidden=!proposal;
+ $('deal').textContent=state.discount ? 'Deals · You saved '+money(state.discount):'';
  $('total').textContent=money(state.total);
  const receipt=state.receipt;
  $('receipt').textContent=!receipt?'':receipt.ok
    ? 'Demo order #'+receipt.id+' confirmed · '+money(receipt.total_agorot)
    : 'Order not placed. Review the current cart before confirming.';
  reviewId=state.review_id;
- $('status').textContent=(state.docker?'Docker · Offline planner':'Local process · Offline planner')+'  ·  Demo data only  ·  New chat keeps your cart';
+ $('status').textContent=(state.model?'Docker · Nebius '+state.model+' · '+state.remaining+' calls left':state.docker?'Docker · Offline planner':'Local process · Offline planner')+'  ·  Demo data only  ·  New chat keeps your cart';
  }catch{ $('receipt').textContent=''; $('status').textContent='Kitchen connection interrupted. Refresh to check the cart.' }
- finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);$('confirm').disabled=!reviewId}
+ finally{busy=false;document.querySelectorAll('button,select').forEach(b=>b.disabled=false);$('confirm').disabled=!reviewId||!!proposal;$('apply').hidden=!proposal;$('browse').disabled=!cart}
 }
 form.onsubmit=e=>{e.preventDefault();if(busy)return;const t=$('msg').value.trim();if(t){$('msg').value='';send(t)}};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>send(b.dataset.text||b.textContent));

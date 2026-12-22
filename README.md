@@ -46,8 +46,41 @@ The host filters input, validates proposals against the customer request and
 policy, and keeps the database, synthetic service key and customer session.
 It sends only quantity changes and history requests from chat to
 [OrderService](order_service.py). The UI can approve the exact reviewed cart
-once. Changing the cart or price requires a fresh review. A scripted English
-planner handles a few phrases. This demo uses no external model or OpenShell.
+once. Changing the cart or price requires a fresh review. The default English menu parser runs
+offline. OpenShell is not active.
+
+### Order from the whole menu
+
+**Browse menu** shows all 56 dishes across eight categories. Search, add or
+remove items and set toppings from the cart for eligible pizzas. All pizzas
+of a given code share their toppings. Use `menu`, `price Cola`, `2 Penne Rosa`,
+`Just one`, `1 Cola`, `remove rosa` or `cart`. Chat sets a line quantity
+(0–20) one item per turn. The menu buttons increment or decrement it.
+The checkout applies automatic discounts. Coupons and delivery settings
+remain available in the terminal checkout. The menu chat also runs with
+`python3 -B pitzi_chat.py --full-menu --demo-as dana --docker-agent`.
+
+### Optional Nebius connector
+
+Offline is the default. Choose a tool-calling model ID from the Token Factory
+catalog. Use a private key file at `~/.config/pitzi/nebius.key` (mode 0600)
+or set `NEBIUS_API_KEY` for the host only. Never paste a key into chat or Git.
+After reviewing provider billing, opt in with the following command.
+
+```bash
+python3 -B pitzi_web.py --nebius-model "<model-id>" --max-calls 1
+```
+
+A filtered English order turn may make one billable request. The cap counts
+attempts per server process and resets at restart. It cannot enforce an account
+spend limit. Only the host connector contacts the
+[Nebius API](https://docs.tokenfactory.nebius.com/quickstart). It sends the
+public product names and codes, an optional recent product code and a
+vocabulary-limited request. Use fictional data only. The isolated worker
+parses the completion. The host checks the proposal and requires **Apply
+change** before mutating the cart. **Confirm demo order** remains separate.
+Menu buttons, history, toppings and checkout do not make provider calls.
+The automated tests use simulated responses. A live request is a separate check.
 
 For a separate local process without Docker isolation, run
 `python3 -B pitzi_web.py --local-process`. For a terminal walkthrough, run

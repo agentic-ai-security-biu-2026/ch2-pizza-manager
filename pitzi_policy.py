@@ -33,3 +33,18 @@ def is_request_allowed(request: object) -> bool:
 
     # A newly listed tool also needs explicit argument rules.
     return False
+
+
+# The full menu is opt-in. The original teaching exercises keep their narrow scope.
+MAX_QUANTITY = 20
+
+
+def allowed_menu_change(request, codes) -> bool:
+    if not isinstance(request, dict) or set(request) != {"tool", "args"}:
+        return False
+    if request["tool"] != "set_quantity" or not is_tool_allowed("set_quantity"):
+        return False
+    args = request["args"]
+    return (isinstance(args, dict) and set(args) == {"code", "quantity"}
+            and isinstance(args["code"], str) and args["code"] in codes
+            and type(args["quantity"]) is int and 0 <= args["quantity"] <= MAX_QUANTITY)
