@@ -16,6 +16,8 @@ Bar-Ilan University | Red Hat | Nebius
 
 **Hackathon demo:** [Pitzi — Credential Escape Room (PDF slides)](docs/Pitzi-hackathon-demo.pdf)
 
+**Product walkthrough:** [Watch Pitzi in action — recorded demo (MP4, 48 seconds)](docs/Pitzi-demo.mp4)
+
 ## Try two pizzas offline
 
 After Docker setup, run `python3 -B pitzi_web.py --port 8771` and open http://127.0.0.1:8771/.
@@ -280,4 +282,5 @@ category and topping eligibility refresh when the app starts.
 
 The approved [demo slides (PDF)](docs/Pitzi-hackathon-demo.pdf) show the
 baseline, the defense, the measured change and the remaining risk.
+The [recorded product walkthrough (MP4)](docs/Pitzi-demo.mp4) accompanies the slides.
 See [SUBMIT.md](SUBMIT.md) for the submission repository and tag.
