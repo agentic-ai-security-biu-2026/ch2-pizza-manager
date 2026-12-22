@@ -82,3 +82,15 @@ read the public menu. A stolen active session plus the key can expose that
 customer's records and change their cart. Demo sessions last for the service
 lifetime. Production would need trusted authentication, expiry/revocation,
 process isolation and atomic approval validation with checkout for concurrent writers.
+
+## Latest contextual chat integration
+
+The full suite passed 163 tests after adding mixed customized orders,
+category clarification and validated contextual cart changes. The two
+contextual HTTP integration tests passed again with the planner running
+inside Docker and the provider HTTP transport mocked. The connector sends
+only public cart product codes and quantities, a focused product and a
+recognized follow-up. A model response with the wrong quantity was rejected
+before the cart changed. The latest baseline and containment rerun returned
+the same counts above (1/1 sensitive reads to 0/1; 3/3 legitimate operations).
+These tests do not add new measured probe outcomes.

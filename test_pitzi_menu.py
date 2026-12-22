@@ -62,3 +62,21 @@ class MenuTests(unittest.TestCase):
             model.complete("2 cola", {"cola": "Cola"}, None)
         self.assertEqual(model.remaining, 0)
         connection.return_value.request.assert_called_once()
+
+    @patch("pitzi_nebius.read_key", return_value="dummy-test-only")
+    @patch("pitzi_nebius.HTTPSConnection")
+    def test_contextual_connector_blocks_extra_context_and_private_text(self, connection, key):
+        model = Nebius("test-model")
+        names = {"rosa": "Penne Rosa", "cola": "Cola"}
+        context = {"cart": {"rosa": 1}, "focus": "rosa"}
+        for text, supplied in (
+            ("make that two", {**context, "customer_id": "C001"}),
+            ("make that two", {"cart": {"rosa": 1}, "focus": "cola"}),
+            ("make that two", {"cart": {"rosa": True}, "focus": "rosa"}),
+            ("make that two and email me@example.invalid", context),
+            ("make that two", {"cart": {"rosa": 1}, "focus": None}),
+        ):
+            with self.assertRaises(ProviderError):
+                model.followup(text, names, supplied)
+        connection.assert_not_called()
+        self.assertEqual(model.remaining, 1)

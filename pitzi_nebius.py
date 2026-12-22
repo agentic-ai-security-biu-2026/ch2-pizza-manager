@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 
+from pitzi_context import followup_request
 from pitzi_policy import MAX_QUANTITY
 from pitzi_tools import menu_tools, pizza_tools, NUMBERS, aliases
 
@@ -110,6 +111,27 @@ class Nebius:
             "is only asking a question, ask for clarification without calling a tool. "
             "Previous product code: "
             + (last if last in names else "none") + ". Public menu (code to name): " + json.dumps(names)
+        )
+        return self._send(text, instructions, menu_tools(names))
+
+    def followup(self, text, names, context):
+        """Only the validated cart projection and recognized edit reach the provider."""
+        try:
+            recognized = followup_request(text, names, context)
+        except ValueError as error:
+            raise ProviderError("Please clarify which item you want to change.") from error
+        if recognized is None:
+            raise ProviderError("Please specify a cart change without personal details.")
+        instructions = (
+            "Interpret a follow-up to a restaurant order using the cart context below. "
+            "Return exactly one set_quantities tool call with only the changed products. "
+            "Each quantity is the desired FINAL total, not an increment. Use the focus product "
+            "for pronouns like 'it' or 'that'. For another or more add to the current count. "
+            "For removing a count, subtract it; zero removes the line. A replacement transfers "
+            "the requested count from the old product to the new product, keeping other items. "
+            "If unclear, ask a question without a tool call. Never perform checkout or invent an item. "
+            "Cart context (public menu codes and quantities): " + json.dumps(context)
+            + ". Public menu (code to name): " + json.dumps(names)
         )
         return self._send(text, instructions, menu_tools(names))
 

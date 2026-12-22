@@ -3,6 +3,7 @@
 import json
 import sys
 
+from pitzi_context import followup_request
 from pitzi_llm import ToolUnavailable, mock_model, propose_action
 from pitzi_pii import SAFE_REQUESTS
 from pitzi_policy import allowed_menu_change, is_request_allowed
@@ -40,6 +41,8 @@ def plan_menu(turn):
     names = turn["products"]
     if set(turn) == {"products", "text", "last"}:
         request = parse_menu_order(turn["text"], names, turn["last"])
+    elif set(turn) == {"products", "text", "context"}:
+        request = followup_request(turn["text"], names, turn["context"])
     elif set(turn) == {"products", "completion"}:
         proposal = parse_completion(turn["completion"])
         if isinstance(proposal, str):

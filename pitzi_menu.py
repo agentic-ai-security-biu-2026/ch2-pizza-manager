@@ -4,6 +4,7 @@ import re
 import subprocess
 
 from pizza_intent import PizzaStudio, Clarify
+from pitzi_context import FollowupClarification, followup_request, menu_context
 from pitzi_nebius import ProviderError, filter_order
 from pitzi_pii import normalized_text, split_request
 from pitzi_policy import MAX_QUANTITY, allowed_menu_change
@@ -97,7 +98,8 @@ class MenuChat:
                 self.last = None
                 return "I couldn't update the selection. Check your cart."
             changes = quantities(request)
-            self.last = next(iter(changes)) if len(changes) == 1 and all(changes.values()) else None
+            selected = [code for code, count in changes.items() if count > 0]
+            self.last = selected[0] if len(selected) == 1 else None
             return "Cart updated. " + self.describe(request) + "\nTotal " + money(result["total_agorot"])
         if (result.get("ok") is not True or result.get("code") != args["code"]
                 or result.get("quantity") != args["quantity"]
@@ -126,6 +128,7 @@ class MenuChat:
             return None
         self.category_choice = None
         self.studio.pending = None
+        self.last = None
         if quantity is not None and not 1 <= quantity <= MAX_QUANTITY:
             return "Please choose a quantity from 1 to " + str(MAX_QUANTITY) + "."
         options = {code: item["name"] for code, item in self.items.items()
@@ -178,6 +181,32 @@ class MenuChat:
         self.suggestion = expected
         return "Review your pizzas:\n" + "\n".join(lines) + "\nChoose Apply change to update the cart."
 
+    def followup_proposal(self, text):
+        snapshot = self.session.review()
+        context = menu_context(snapshot[0], self.last)
+        expected = followup_request(text, self.names, context)
+        if expected is None:
+            return None
+        if self.provider:
+            completion = self.provider.followup(text, self.names, context)
+            turn = {"products": self.names, "completion": completion}
+        else:
+            turn = {"products": self.names, "text": text, "context": context}
+        output = run_worker(turn, docker=self.chat.docker_agent)
+        request = output.get("request")
+        if (set(output) != {"request"} or not allowed_menu_change(request, self.names)
+                or request["tool"] != "set_quantities"
+                or quantities(request) != quantities(expected)):
+            raise ValueError("Unexpected follow-up proposal")
+        # Preserve the existing offline shortcut for exact, already supported quantity commands.
+        # Every provider-generated proposal and every new contextual form requires review.
+        explicit = menu_request(text, self.names, context["focus"]) if not self.provider else None
+        if explicit and quantities(explicit) == quantities(expected):
+            return self.change(explicit)
+        self.snapshot = snapshot
+        self.suggestion = expected
+        return "Review your cart change:\n" + self.describe(expected) + "\nChoose Apply change to update the cart."
+
     def reply(self, message):
         previous, self.suggestion = self.suggestion, None
         text = normalized_text(message)
@@ -197,6 +226,16 @@ class MenuChat:
         selection = self.category_selection(text)
         if selection:
             return self.record("Menu selection", selection)
+        try:
+            followup = self.followup_proposal(text)
+            if followup:
+                return self.record(text, followup)
+        except FollowupClarification as error:
+            return self.record("Cart change", str(error))
+        except ProviderError as error:
+            return self.record("Cart change", str(error))
+        except (ValueError, OSError, RecursionError, subprocess.SubprocessError):
+            return self.record("Cart change", "Could not verify the change. Cart unchanged.")
         self.studio.sync(self.session.review()[0])
         try:
             custom = self.studio.parse(text)
@@ -227,6 +266,7 @@ class MenuChat:
             text = normalized_text(simple)
         lookup = re.sub(r"^(?:price|info|how much(?: is| for)?|what is the price of|what's the price of) (?:a |an )?", "", text)
         if lookup != text or text in aliases(self.names):
+            self.last = None
             item = self.items.get(aliases(self.names).get(lookup))
             if item:
                 return self.record(lookup, f"{item['name']} · {money(item['price_agorot'])} "

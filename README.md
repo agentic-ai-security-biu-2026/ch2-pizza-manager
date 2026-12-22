@@ -20,6 +20,18 @@ In model mode the host checks the tool arguments against the supported English r
 The service checks the customer and applies the approved changes together. Manual edits use the side panel.
 See [lesson 21](docs/README.md#lesson-21) for the offline test and its limits.
 
+### Try a contextual change
+
+Start with “I want pasta”, choose “Penne Rosa”, and apply the selection. Then say
+“Actually, make that two”. The host uses a projection of the confirmed cart
+(product codes, quantities and the last selected product). Review the proposal
+and apply it to see the backend total change from ₪39 to ₪78.
+“Add another Coke” increases its quantity. “Replace one Coke with lemonade”
+exchanges one drink. Ambiguous replacements are clarified before a call.
+The same contextual path uses the Nebius connector when model mode is enabled.
+The offline demo requires no provider key. See [lesson 24](docs/README.md#lesson-24).
+
+
 ## 👩‍💻 Our Team
 
 | Name | GitHub |

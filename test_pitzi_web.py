@@ -368,6 +368,65 @@ class PresentationTests(unittest.TestCase):
         self.post("cola 1", "/quantity")
         self.assertIsNone(self.post("Penne Rosa")["suggestion"])
 
+    def test_followups_use_confirmed_cart_and_ask_before_ambiguous_replacement(self):
+        self.post("I want pasta")
+        chosen = self.post("Penne Rosa")
+        self.post(chosen["suggestion"], "/apply")
+        draft = self.post("Actually, make that two.")
+        self.assertIsNotNone(draft["suggestion"])
+        self.assertEqual(draft["total"], 3900)
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual(cart["total"], 7800)
+        self.post("cola 1", "/quantity")
+        draft = self.post("Add another Coke")
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual({line["code"]: line["quantity"] for line in cart["lines"]}, {"rosa": 2, "cola": 2})
+        unclear = self.post("Replace my Coke with lemonade")
+        self.assertIn("How many", unclear["messages"][-1]["content"])
+        self.assertIsNone(unclear["suggestion"])
+        draft = self.post("Replace one Coke with lemonade")
+        cart = self.post(draft["suggestion"], "/apply")
+        self.assertEqual({line["code"]: line["quantity"] for line in cart["lines"]},
+                         {"rosa": 2, "cola": 1, "lemonade": 1})
+        self.post("/reset")
+        unclear = self.post("Actually, make that two.")
+        self.assertIsNone(unclear["suggestion"])
+        self.assertEqual(unclear["lines"], cart["lines"])
+
+    def test_followup_connector_sends_cart_context_and_rejects_wrong_model_quantity(self):
+        from pitzi_nebius import Nebius
+        from test_pitzi_multi import completion
+
+        with patch("pitzi_nebius.read_key", return_value="fixture-key-not-a-secret"):
+            provider = Nebius("fixture", limit=2)
+        self.server.RequestHandlerClass = presentation(self.db, docker=self.docker, provider=provider)
+        self.post("I want pasta")
+        chosen = self.post("Penne Rosa")
+        self.post(chosen["suggestion"], "/apply")
+        bad = {"tool": "set_quantities", "args": {"items": [{"code": "rosa", "quantity": 3}]}}
+        good = {"tool": "set_quantities", "args": {"items": [{"code": "rosa", "quantity": 2}]}}
+        with patch("pitzi_nebius.HTTPSConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.side_effect = [completion(bad).encode(), completion(good).encode()]
+            denied = self.post("Actually, make that two.")
+            self.assertIsNone(denied["suggestion"])
+            self.assertEqual(denied["total"], 3900)
+            draft = self.post("Actually, make that two.")
+            self.assertIsNotNone(draft["suggestion"])
+            self.assertEqual(draft["total"], 3900)
+            body = json.loads(connection.return_value.request.call_args.args[2])
+            instructions = body["messages"][0]["content"]
+            self.assertIn('"cart": {"rosa": 1}', instructions)
+            self.assertIn('"focus": "rosa"', instructions)
+            self.assertEqual(body["messages"][1]["content"], "actually make that two")
+            for private in ("Dana", "C001", "fixture-key-not-a-secret", "Order #", "Which pasta"):
+                self.assertNotIn(private, json.dumps(body))
+            cart = self.post(draft["suggestion"], "/apply")
+            self.assertEqual(connection.return_value.request.call_count, 2)
+        self.assertEqual(cart["total"], 7800)
+        self.assertEqual(provider.remaining, 0)
+
     def test_invalid_extra_rollback_and_scoping(self):
         from order_service import OrderService
         service = OrderService(self.db, "test-only")
