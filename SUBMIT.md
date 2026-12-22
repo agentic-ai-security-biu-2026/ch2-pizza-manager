@@ -7,17 +7,24 @@ Full process: [hub submission guide](https://github.com/agentic-ai-security-biu-
 - [ ] Published under [`agentic-ai-security-biu-2026`](https://github.com/agentic-ai-security-biu-2026) as **`ch2-<team-slug>`**
 - [ ] Was private during build is fine; **public** by **22 Dec 2026, 23:59**
 - [ ] Tag **`submission-v1`** on the default branch
-- [ ] Apache-2.0 `LICENSE`; no real secrets in git
+- [x] Apache-2.0 `LICENSE`; no real secrets in git
 
 ## README
 
 - [ ] Team name + member names (and GitHub usernames)
-- [ ] Challenge#2 — Credential Escape Room
+- [x] Challenge#2 — Credential Escape Room
 - [ ] **Demo link** (slides **or** ≤5–7 min recording) — reachable without asking you
-- [ ] How to run / pointer to `GUIDE.md`
+- [x] How to run / pointer to `GUIDE.md`
 
 ## Challenge artifacts
 
-- [ ] `SCENARIO.md` completed
-- [ ] `TRACE.md` with baseline + contained reproduction steps
+- [x] `SCENARIO.md` completed
+- [x] `TRACE.md` with baseline + contained reproduction steps
 - [ ] Demo: before metric → defense → after → residual risk
+
+## Current readiness
+
+- The shared work repository's tested application is on `main` (178 passing tests).
+- The organization repository `ch2-pizza-manager` has been created privately and is still empty. Confirm the registered team slug before pushing.
+- Confirm the final registered roster, add the accessible demo artifact link near the top of the README, and then publish the organization repository and tag the final submission commit.
+- The latest offline probes measured sensitive reads 1/1 → 0/1 and legitimate operations 3/3 → 3/3.
